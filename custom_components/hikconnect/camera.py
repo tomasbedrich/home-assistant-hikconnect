@@ -43,6 +43,8 @@ TALK_QUEUE_SIZE = 10
 # don't hammer the cloud with a new session for every packet when talking fails
 TALK_RETRY_DELAY = 5  # seconds
 TALK_SEND_TIMEOUT = 5  # seconds
+# a ringing door station refuses a talk, also after answering, it must be idle (issue #83)
+CALL_STATE_POLL, CALL_STATE_TIMEOUT = 0.5, 5  # seconds
 # the app sends 20 ms packets in real time, 160 bytes of G.711 at 8 kHz (talk.py of hikconnect)
 TALK_CHUNK, TALK_CHUNK_TIME = 160, 0.02
 # device codecs of hikconnect.talk.CODECS the browser G.711 can be converted to
@@ -274,6 +276,7 @@ class HikConnectCamera(Camera):
         failed = True
         device_audio = None
         try:
+            await self._end_ringing()
             async with self._api.talk(
                 self._device_info["serial"], self._camera_info["channel_number"]
             ) as session:
@@ -336,6 +339,35 @@ class HikConnectCamera(Camera):
                 chunks,
                 f", next try in {TALK_RETRY_DELAY} s" if failed else "",
             )
+
+    async def _end_ringing(self) -> None:
+        """Answer and hang up a ringing call, the door station accepts a talk only when idle."""
+        serial = self._device_info["serial"]
+        try:
+            status = (await self._api.get_call_status(serial))["status"]
+        except (HikConnectError, aiohttp.ClientError, TimeoutError) as exc:
+            _LOGGER.debug("Call status of %s unknown, talking anyway: %r", self.name, exc)
+            return
+        if status != "ringing":
+            return
+        _LOGGER.debug("%s is ringing, answering and hanging up before the talk", self.name)
+        start = time.monotonic()
+        await self._api.answer_call(serial)
+        await self._wait_for_call_status("call in progress")
+        answered = time.monotonic()
+        await self._api.hangup_call(serial)
+        await self._wait_for_call_status("idle")
+        _LOGGER.debug(
+            "%s answered in %.1f s, idle %.1f s after hanging up",
+            self.name,
+            answered - start,
+            time.monotonic() - answered,
+        )
+
+    async def _wait_for_call_status(self, status: str) -> None:
+        async with asyncio.timeout(CALL_STATE_TIMEOUT):
+            while (await self._api.get_call_status(self._device_info["serial"]))["status"] != status:
+                await asyncio.sleep(CALL_STATE_POLL)
 
     async def _device_audio(self, session, convert) -> None:
         """Pass the device audio of a talk session on to the RTSP clients."""

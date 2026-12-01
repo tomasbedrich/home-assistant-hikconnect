@@ -4,7 +4,7 @@ import asyncio
 import contextlib
 import logging
 import struct
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from urllib.parse import urlsplit
 
 import av
@@ -298,3 +298,31 @@ async def test_two_way_audio_capability(hass: HomeAssistant):
     if not hasattr(camera, "camera_entity_capabilities"):
         pytest.skip("HA < 2026.11 has no two-way audio")
     assert camera.camera_entity_capabilities.two_way_audio
+
+
+async def test_talk_ends_ringing_first(hass: HomeAssistant, caplog):
+    """A ringing door station refuses a talk, even an answered one, it must be idle (issue #83)."""
+    caplog.set_level(logging.DEBUG, "custom_components.hikconnect")
+    api = _api()
+    session = _FakeTalk(1)
+    api.talk = _fake_talk(session)
+    await _setup(hass, api)
+    camera = next(iter(hass.data[DOMAIN]["cameras"].values()))
+    camera.entity_id = hass.states.async_entity_ids("camera")[0]
+    statuses = iter(["ringing", "ringing", "call in progress", "call in progress", "idle"])
+    api.get_call_status.side_effect = lambda serial: {"status": next(statuses), "info": {}}
+    api.answer_call, api.hangup_call = AsyncMock(), AsyncMock()
+
+    with patch("custom_components.hikconnect.camera.TALK_IDLE_TIMEOUT", 0.3), patch(
+        "custom_components.hikconnect.camera.CALL_STATE_POLL", 0.01
+    ):
+        camera.talk("PCMU", b"\xff" * 160)
+        for _ in range(100):
+            if api.talk.closed:
+                break
+            await asyncio.sleep(0.05)
+
+    api.answer_call.assert_awaited_once_with("D1")
+    api.hangup_call.assert_awaited_once_with("D1")
+    assert api.talk.calls == [("D1", 1)]
+    assert "answering and hanging up" in caplog.text
