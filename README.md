@@ -55,7 +55,7 @@ Each visible camera channel gets a `camera` entity showing a still image. The im
 
 **Live video** is relayed from the Hik-Connect cloud (same as in the mobile app) and played by Home Assistant's built-in `stream` integration (part of `default_config`), no add-on needed. The cloud stream only runs while somebody watches. The cloud cuts streams after about 30 minutes, the integration reconnects automatically. The integration serves the video over RTSP on a random port of `127.0.0.1` to Home Assistant's built-in go2rtc and `stream` (RTSP is needed for two-way audio), so a go2rtc running elsewhere cannot use it.
 
-**Two-way audio** (experimental, Home Assistant 2026.11+): devices which support talking in the Hik-Connect app get the talk button on the live view. Enable **Settings → System → Labs → Two-way audio** and open Home Assistant over HTTPS (browsers allow the microphone only there). Your voice goes through the Hik-Connect cloud like in the app. Only devices taking G.711 audio work for now.
+**Two-way audio** (experimental, Home Assistant 2026.11+): devices which support talking in the Hik-Connect app get the talk button on the live view. Enable **Settings → System → Labs → Two-way audio** and open Home Assistant over HTTPS (browsers allow the microphone only there). Your voice goes through the Hik-Connect cloud like in the app. Only devices taking G.711 audio work for now. When a door station rings, just press the talk button, the integration answers and hangs up the call first (the door station accepts a talk only when idle).
 
 ## Alarm areas
 
