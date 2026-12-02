@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from datetime import timedelta
@@ -14,6 +15,7 @@ import voluptuous as vol
 import homeassistant.helpers.config_validation as cv
 
 from .const import DEFAULT_SCAN_INTERVAL_MINUTES, DOMAIN, MANUFACTURER, PLATFORMS
+from .coordinator import AlarmCoordinator, RelayCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -173,10 +175,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
         if not any(ident in expected_identifiers for ident in ha_device.identifiers):
             dr.async_remove_device(ha_device.id)
 
+    relay_coordinators = [
+        RelayCoordinator(hass, entry, api, device)
+        for device in coordinator.data
+        if device["is_intercom"] and device["relays"]
+    ]
+    alarm_coordinators = [
+        AlarmCoordinator(hass, entry, api, device)
+        for device in coordinator.data
+        if device["is_intercom"]
+    ]
+    # a failure must not block the rest of the integration
+    await asyncio.gather(*(c.async_refresh() for c in relay_coordinators + alarm_coordinators))
+
     # TODO handle multiple instances of the same integration
     hass.data[DOMAIN] = {
         "api": api,
         "coordinator": coordinator,
+        "relay_coordinators": relay_coordinators,
+        "alarm_coordinators": alarm_coordinators,
     }
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 

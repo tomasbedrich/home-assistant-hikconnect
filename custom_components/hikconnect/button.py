@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
+from .coordinator import RelayCoordinator, add_when_available
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -25,6 +26,17 @@ async def async_setup_entry(
 
     if new_entities:
         async_add_entities(new_entities, update_before_add=True)
+
+    for relay_coordinator in data["relay_coordinators"]:
+
+        def create(coordinator=relay_coordinator):
+            return {
+                relay_id: RelayButton(coordinator, relay_id)
+                for relay_id, is_momentary in coordinator.is_momentary.items()
+                if is_momentary
+            }
+
+        add_when_available(entry, relay_coordinator, async_add_entities, create)
 
 
 class AnswerCallButton(ButtonEntity):
@@ -124,3 +136,26 @@ class HangupCallButton(ButtonEntity):
     @property
     def icon(self):
         return "mdi:phone-hangup"
+
+
+class RelayButton(ButtonEntity):
+    """
+    Represents a relay of an indoor station which turns itself off after a configured time.
+
+    Relays which stay on are switches.
+    """
+
+    _attr_has_entity_name = True
+    _attr_icon = "mdi:electric-switch"
+
+    def __init__(self, coordinator: RelayCoordinator, relay_id: int) -> None:
+        super().__init__()
+        self._coordinator = coordinator
+        self._relay_id = relay_id
+        device_id = coordinator.device_info["id"]
+        self._attr_unique_id = f"{DOMAIN}-{device_id}-relay-{relay_id}"
+        self._attr_device_info = {"identifiers": {(DOMAIN, device_id)}}
+        self._attr_name = coordinator.data[relay_id]["name"] or f"Relay {relay_id + 1}"
+
+    async def async_press(self) -> None:
+        await self._coordinator.execute((self._coordinator.api.set_relay, self._relay_id, True))
