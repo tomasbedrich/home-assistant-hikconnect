@@ -95,7 +95,7 @@ class RelayCoordinator(IndoorStationCoordinator):
 
 
 class AlarmCoordinator(IndoorStationCoordinator):
-    """Data are `armed` and `scene` (None if scenes are not supported), or None if no alarm."""
+    """Data are `armed` and `scene`, each None if not supported, or None if neither is."""
 
     feature = "alarm"
     capabilities: dict | None = None
@@ -105,12 +105,15 @@ class AlarmCoordinator(IndoorStationCoordinator):
             # not every intercom answers this, do not ask so often
             self.update_interval = CAPABILITIES_RETRY_INTERVAL
             self.capabilities = await self.api.get_intercom_capabilities(self.serial)
-            self.update_interval = SCAN_INTERVAL if self.capabilities["alarm"] else None
+            supported = self.capabilities["alarm"] or self.capabilities["scenes"]
+            self.update_interval = SCAN_INTERVAL if supported else None
             _LOGGER.info("Capabilities of '%s': %s", self.serial, self.capabilities)
-        if not self.capabilities["alarm"]:
+        if not (self.capabilities["alarm"] or self.capabilities["scenes"]):
             return None
         return {
-            "armed": await self.api.is_alarm_armed(self.serial),
+            "armed": (
+                await self.api.is_alarm_armed(self.serial) if self.capabilities["alarm"] else None
+            ),
             "scene": (
                 await self.api.get_scene(self.serial) if self.capabilities["scenes"] else None
             ),

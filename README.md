@@ -13,7 +13,7 @@ A Home Assistant integration to communicate with Hikvision smart doorbells and N
 - Report call status of an indoor station (idle, ringing, call in progress) + call source (number of building, floor, etc.).
 - Answer, cancel, or hang up a call on an indoor station via `button` entities.
 - Arm, arm-silently, or disarm NVR alarm areas (camera groups) via `alarm_control_panel` entities.
-- Arm or disarm the alarm of an indoor station and control its relays (experimental).
+- Arm or disarm the alarm of an indoor station, change its scene and control its relays (experimental).
 - Diagnostic entities per device (online, update available, local IP, WAN IP, WiFi signal), disabled by default.
 
 Tested devices are listed in [COMPATIBILITY.md](COMPATIBILITY.md).
@@ -76,19 +76,13 @@ The integration also provides actions to create, update and delete areas. It is 
 
 Experimental, nobody has tried it on a real device yet. Entities appear only if the indoor station supports the feature. Their state is polled every 30 seconds, so it takes a while to see a change made on the indoor station itself.
 
-**Alarm** is an `alarm_control_panel` entity. The alarm function has to be enabled on the indoor station and the arm/disarm password set there.
+**Alarm** is an `alarm_control_panel` entity with `armed_away` and `disarmed` only. The alarm function has to be enabled on the indoor station and the arm/disarm password set there.
 
-| HA alarm state | Scene of the indoor station |
-|----------------|-----------------------------|
-| `disarmed` | Disarmed, any scene |
-| `armed_home` | Stay |
-| `armed_away` | Away (also used if the indoor station has no scenes) |
-| `armed_night` | Sleep |
-| `armed_custom_bypass` | Custom |
+**Scene** (Stay, Away, Sleep, Custom) is a `select` entity. It selects which zones are guarded when armed. Changing it does not arm or disarm, the same as in the Hik-Connect app.
 
 - **Home Assistant does not show a triggered alarm.** Keep using the Hik-Connect app for notifications.
 - Anyone who controls your Home Assistant can disarm the alarm, the password is not needed.
-- It has nothing to do with the NVR areas above, where `armed_home` means a silent arm.
+- It has nothing to do with the NVR areas above.
 
 **Relays** are named the same as on the indoor station. A relay which stays on is a `switch`, a relay with a duration set turns itself off and is a `button`. After you change this on the indoor station, reload the integration and update your automations, the entity changes.
 

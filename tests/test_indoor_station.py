@@ -14,6 +14,7 @@ from test_camera import _agen, _api, _setup
 ALARM = "alarm_control_panel.indoor_alarm"
 SWITCH = "switch.indoor_relay_2"
 BUTTON = "button.indoor_gate"
+SCENE = "select.indoor_scene"
 
 
 @pytest.fixture(autouse=True)
@@ -92,26 +93,39 @@ async def test_relays(hass: HomeAssistant):
     assert hass.states.get(SWITCH).state == "unavailable"
 
 
-@pytest.mark.parametrize("service, scene, state", [
-    ("alarm_arm_home", 1, "armed_home"),
-    ("alarm_arm_away", 2, "armed_away"),
-    ("alarm_arm_night", 3, "armed_night"),
-    ("alarm_arm_custom_bypass", 4, "armed_custom_bypass"),
-])
-async def test_alarm(hass: HomeAssistant, service, scene, state):
+async def test_alarm(hass: HomeAssistant):
     station = FakeStation()
     await _setup(hass, station.api)
     assert hass.states.get(ALARM).state == "disarmed"
-    await _call(hass, "alarm_control_panel", service, ALARM)
-    assert station.calls == [("scene", scene), ("armed", True)]
-    assert hass.states.get(ALARM).state == state
+    assert hass.states.get(ALARM).attributes["supported_features"] == 2  # ARM_AWAY only
+    await _call(hass, "alarm_control_panel", "alarm_arm_away", ALARM)
+    assert hass.states.get(ALARM).state == "armed_away"
     await _call(hass, "alarm_control_panel", "alarm_disarm", ALARM)
+    assert hass.states.get(ALARM).state == "disarmed"
+    assert station.calls == [("armed", True), ("armed", False)]
+
+    # changed on the indoor station
+    station.armed = True
+    await _tick(hass, seconds=31)
+    assert hass.states.get(ALARM).state == "armed_away"
+
+
+async def test_scene_does_not_arm(hass: HomeAssistant):
+    station = FakeStation()
+    await _setup(hass, station.api)
+    assert hass.states.get(SCENE).state == "Stay"
+    assert hass.states.get(SCENE).attributes["options"] == ["Stay", "Away", "Sleep", "Custom"]
+    await hass.services.async_call(
+        "select", "select_option", {ATTR_ENTITY_ID: SCENE, "option": "Sleep"}, blocking=True
+    )
+    assert station.calls == [("scene", 3)]
+    assert hass.states.get(SCENE).state == "Sleep"
     assert hass.states.get(ALARM).state == "disarmed"
 
     # changed on the indoor station
-    station.armed, station.scene = True, 3
+    station.scene = 2
     await _tick(hass, seconds=31)
-    assert hass.states.get(ALARM).state == "armed_night"
+    assert hass.states.get(SCENE).state == "Away"
 
 
 async def test_alarm_shows_only_confirmed_state(hass: HomeAssistant):
@@ -119,28 +133,36 @@ async def test_alarm_shows_only_confirmed_state(hass: HomeAssistant):
     await _setup(hass, station.api)
     station.api.set_alarm_armed.side_effect = IsapiError("set the password")
     with pytest.raises(HomeAssistantError, match="set the password"):
-        await _call(hass, "alarm_control_panel", "alarm_arm_night", ALARM)
+        await _call(hass, "alarm_control_panel", "alarm_arm_away", ALARM)
     assert hass.states.get(ALARM).state == "disarmed"
 
     # accepted, but the device stays disarmed
     station.api.set_alarm_armed.side_effect = None
-    await _call(hass, "alarm_control_panel", "alarm_arm_night", ALARM)
+    await _call(hass, "alarm_control_panel", "alarm_arm_away", ALARM)
     assert hass.states.get(ALARM).state == "disarmed"
 
 
 async def test_alarm_without_scenes(hass: HomeAssistant):
     station = FakeStation(scenes=False)
     await _setup(hass, station.api)
-    assert hass.states.get(ALARM).attributes["supported_features"] == 2  # ARM_AWAY only
+    assert hass.states.get(SCENE) is None
     await _call(hass, "alarm_control_panel", "alarm_arm_away", ALARM)
-    assert station.calls == [("armed", True)]
     assert hass.states.get(ALARM).state == "armed_away"
+    station.api.get_scene.assert_not_awaited()
 
 
-async def test_no_alarm(hass: HomeAssistant):
+async def test_scenes_without_alarm(hass: HomeAssistant):
     station = FakeStation(alarm=False)
     await _setup(hass, station.api)
     assert hass.states.get(ALARM) is None
+    assert hass.states.get(SCENE).state == "Stay"
+    station.api.is_alarm_armed.assert_not_awaited()
+
+
+async def test_no_alarm(hass: HomeAssistant):
+    station = FakeStation(alarm=False, scenes=False)
+    await _setup(hass, station.api)
+    assert hass.states.get(ALARM) is None and hass.states.get(SCENE) is None
     await _tick(hass, hours=1)
     assert station.api.get_intercom_capabilities.await_count == 1
     station.api.is_alarm_armed.assert_not_awaited()
@@ -161,6 +183,7 @@ async def test_offline_at_startup(hass: HomeAssistant):
     assert hass.states.get(BUTTON) is not None
     await _tick(hass, minutes=31)
     assert hass.states.get(ALARM).state == "disarmed"
+    assert hass.states.get(SCENE).state == "Stay"
 
 
 async def test_relay_kind_changes_on_reload_only(hass: HomeAssistant):

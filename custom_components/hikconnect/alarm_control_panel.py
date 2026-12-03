@@ -47,14 +47,6 @@ _MODE_TO_STATE = {
     2: AlarmControlPanelState.ARMED_HOME,
 }
 
-# Scenes of an indoor station, they select which zones are guarded when armed
-_SCENE_TO_STATE = {
-    1: AlarmControlPanelState.ARMED_HOME,
-    2: AlarmControlPanelState.ARMED_AWAY,
-    3: AlarmControlPanelState.ARMED_NIGHT,
-    4: AlarmControlPanelState.ARMED_CUSTOM_BYPASS,
-}
-
 # Map HA alarm state back to API mode (for informational logging)
 _STATE_TO_MODE = {v: k for k, v in _MODE_TO_STATE.items()}
 
@@ -78,7 +70,8 @@ async def async_setup_entry(
     for alarm_coordinator in data["alarm_coordinators"]:
 
         def create(coordinator=alarm_coordinator):
-            return {"alarm": IndoorStationAlarm(coordinator)} if coordinator.data else {}
+            data = coordinator.data
+            return {"alarm": IndoorStationAlarm(coordinator)} if data and data["armed"] is not None else {}
 
         add_when_available(entry, alarm_coordinator, async_add_entities, create)
 
@@ -256,7 +249,7 @@ class HikConnectAlarmArea(CoordinatorEntity, AlarmControlPanelEntity):
 
 class IndoorStationAlarm(CoordinatorEntity[AlarmCoordinator], AlarmControlPanelEntity):
     """
-    Represents the alarm of an indoor station with its scenes as arming modes.
+    Represents the alarm of an indoor station, armed in the zones of its scene (see select.py).
 
     The state is always what the device reports. It does not report a triggered alarm.
     """
@@ -264,47 +257,22 @@ class IndoorStationAlarm(CoordinatorEntity[AlarmCoordinator], AlarmControlPanelE
     _attr_has_entity_name = True
     _attr_name = "Alarm"
     _attr_code_arm_required = False
+    _attr_supported_features = AlarmControlPanelEntityFeature.ARM_AWAY
 
     def __init__(self, coordinator: AlarmCoordinator) -> None:
         super().__init__(coordinator)
         device_id = coordinator.device_info["id"]
         self._attr_unique_id = f"{DOMAIN}-{device_id}-alarm"
         self._attr_device_info = {"identifiers": {(DOMAIN, device_id)}}
-        self._attr_supported_features = AlarmControlPanelEntityFeature.ARM_AWAY
-        if coordinator.capabilities["scenes"]:
-            self._attr_supported_features |= (
-                AlarmControlPanelEntityFeature.ARM_HOME
-                | AlarmControlPanelEntityFeature.ARM_NIGHT
-                | AlarmControlPanelEntityFeature.ARM_CUSTOM_BYPASS
-            )
 
     @property
-    def alarm_state(self) -> AlarmControlPanelState | None:
-        data = self.coordinator.data
-        if not data["armed"]:
-            return AlarmControlPanelState.DISARMED
-        if data["scene"] is None:
+    def alarm_state(self) -> AlarmControlPanelState:
+        if self.coordinator.data["armed"]:
             return AlarmControlPanelState.ARMED_AWAY
-        return _SCENE_TO_STATE.get(data["scene"])
-
-    async def _arm(self, scene: int) -> None:
-        api = self.coordinator.api
-        commands = [(api.set_alarm_armed, True)]
-        if self.coordinator.capabilities["scenes"]:
-            commands.insert(0, (api.set_scene, scene))
-        await self.coordinator.execute(*commands)
+        return AlarmControlPanelState.DISARMED
 
     async def async_alarm_disarm(self, code=None) -> None:
         await self.coordinator.execute((self.coordinator.api.set_alarm_armed, False))
 
-    async def async_alarm_arm_home(self, code=None) -> None:
-        await self._arm(1)
-
     async def async_alarm_arm_away(self, code=None) -> None:
-        await self._arm(2)
-
-    async def async_alarm_arm_night(self, code=None) -> None:
-        await self._arm(3)
-
-    async def async_alarm_arm_custom_bypass(self, code=None) -> None:
-        await self._arm(4)
+        await self.coordinator.execute((self.coordinator.api.set_alarm_armed, True))
