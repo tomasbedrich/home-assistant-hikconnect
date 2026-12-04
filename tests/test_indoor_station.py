@@ -193,3 +193,11 @@ async def test_relay_kind_changes_on_reload_only(hass: HomeAssistant):
     await _tick(hass, seconds=31)
     assert hass.states.get(SWITCH).state == "off"
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_scan_interval_option(hass: HomeAssistant):
+    station = FakeStation()
+    await _setup(hass, station.api, indoor_station_scan_interval_seconds=10)
+    station.armed = True
+    await _tick(hass, seconds=11)
+    assert hass.states.get(ALARM).state == "armed_away"

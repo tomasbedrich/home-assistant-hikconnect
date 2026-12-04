@@ -15,13 +15,10 @@ from homeassistant.helpers.update_coordinator import (
     UpdateFailed,
 )
 
-from .const import DOMAIN
+from .const import DEFAULT_INDOOR_STATION_SCAN_INTERVAL_SECONDS, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
-# There is no known push for these, see issue #86. Changes made on the indoor station itself
-# are visible after this time.
-SCAN_INTERVAL = timedelta(seconds=30)
 CAPABILITIES_RETRY_INTERVAL = timedelta(minutes=30)
 
 API_ERRORS = (HikConnectError, aiohttp.ClientError, TimeoutError, ValueError)
@@ -35,12 +32,19 @@ class IndoorStationCoordinator(DataUpdateCoordinator):
     def __init__(
         self, hass: HomeAssistant, entry: ConfigEntry, api: HikConnect, device_info: dict
     ) -> None:
+        # There is no known push for these, see issue #86. Changes made on the indoor station
+        # itself are visible after this time.
+        self.scan_interval = timedelta(
+            seconds=entry.options.get(
+                "indoor_station_scan_interval_seconds", DEFAULT_INDOOR_STATION_SCAN_INTERVAL_SECONDS
+            )
+        )
         super().__init__(
             hass,
             _LOGGER,
             config_entry=entry,
             name=f"{DOMAIN} {self.feature} of {device_info['name']}",
-            update_interval=SCAN_INTERVAL,
+            update_interval=self.scan_interval,
         )
         self.api = api
         self.device_info = device_info
@@ -106,7 +110,7 @@ class AlarmCoordinator(IndoorStationCoordinator):
             self.update_interval = CAPABILITIES_RETRY_INTERVAL
             self.capabilities = await self.api.get_intercom_capabilities(self.serial)
             supported = self.capabilities["alarm"] or self.capabilities["scenes"]
-            self.update_interval = SCAN_INTERVAL if supported else None
+            self.update_interval = self.scan_interval if supported else None
             _LOGGER.info("Capabilities of '%s': %s", self.serial, self.capabilities)
         if not (self.capabilities["alarm"] or self.capabilities["scenes"]):
             return None

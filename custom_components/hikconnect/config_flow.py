@@ -7,7 +7,11 @@ from hikconnect.exceptions import LoginError
 from homeassistant import config_entries, core
 from homeassistant.core import callback
 
-from .const import DEFAULT_SCAN_INTERVAL_MINUTES, DOMAIN
+from .const import (
+    DEFAULT_INDOOR_STATION_SCAN_INTERVAL_SECONDS,
+    DEFAULT_SCAN_INTERVAL_MINUTES,
+    DOMAIN,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -94,6 +98,13 @@ class OptionsFlowHandler(config_entries.OptionsFlowWithReload):
                 vol.Required(
                     "scan_interval_minutes", default=current_interval
                 ): vol.All(int, vol.Range(min=5, max=60)),
+                vol.Required(
+                    "indoor_station_scan_interval_seconds",
+                    default=self.config_entry.options.get(
+                        "indoor_station_scan_interval_seconds",
+                        DEFAULT_INDOOR_STATION_SCAN_INTERVAL_SECONDS,
+                    ),
+                ): vol.All(int, vol.Range(min=10, max=3600)),
                 vol.Optional(
                     "verification_code",
                     description={

@@ -81,11 +81,11 @@ def _api():
     return api
 
 
-async def _setup(hass, api):
+async def _setup(hass, api, **options):
     entry = MockConfigEntry(
         domain=DOMAIN, version=2,
         data={"username": "u", "password": "p", "base_url": "https://api.hik-connect.com"},
-        options={"verification_code": "ABCDEF"},
+        options={"verification_code": "ABCDEF", **options},
     )
     entry.add_to_hass(hass)
     with patch("custom_components.hikconnect.HikConnect", return_value=api):
