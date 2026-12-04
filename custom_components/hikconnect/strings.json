@@ -33,6 +33,10 @@
           "indoor_station_scan_interval_seconds": "How often to poll the alarm, scene and relays of indoor stations (10-3600 seconds). Changes made on the indoor station itself appear in Home Assistant after this time.",
           "verification_code": "Needed only for devices with \"Image and Video Encryption\" enabled. It is printed on the device label (usually 6 upper-case letters)."
         }
+      },
+      "devices": {
+        "title": "Verification code per device",
+        "description": "Leave empty to use the verification code from the previous step. Fields are named by the device serial number:\n{devices}"
       }
     }
   }

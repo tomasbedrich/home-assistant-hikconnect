@@ -159,3 +159,23 @@ async def test_snapshot_falls_back_to_stream(
 def _jpeg_width(data):
     with av.open(io.BytesIO(data)) as container:
         return container.streams.video[0].codec_context.width
+
+
+async def test_verification_code_per_device(hass: HomeAssistant):
+    api = _api()
+    entry = await _setup(hass, api, verification_codes={"D1": "DEVICE"})
+    entity_id = hass.states.async_entity_ids("camera")[0]
+    await async_get_image(hass, entity_id)
+    api.get_snapshot.assert_awaited_once_with("D1", 1, is_encrypted=True, verification_code="DEVICE")
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"scan_interval_minutes": 15, "indoor_station_scan_interval_seconds": 60},
+    )
+    assert result["step_id"] == "devices"
+    assert "D1" in [str(k) for k in result["data_schema"].schema]
+    with patch("custom_components.hikconnect.HikConnect", return_value=api):
+        result = await hass.config_entries.options.async_configure(result["flow_id"], {"D1": ""})
+        await hass.async_block_till_done()
+    assert result["data"]["verification_codes"] == {}

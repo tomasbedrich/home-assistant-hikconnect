@@ -88,7 +88,8 @@ class OptionsFlowHandler(config_entries.OptionsFlowWithReload):
     async def async_step_init(self, user_input=None):
         """Manage the options."""
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            self._options = user_input
+            return await self.async_step_devices()
 
         current_interval = self.config_entry.options.get(
             "scan_interval_minutes", DEFAULT_SCAN_INTERVAL_MINUTES
@@ -115,3 +116,31 @@ class OptionsFlowHandler(config_entries.OptionsFlowWithReload):
         )
         return self.async_show_form(step_id="init", data_schema=options_schema)
 
+
+    async def async_step_devices(self, user_input=None):
+        """Optional verification code of each device, overriding the global one."""
+        devices = {
+            device["serial"]: f"{device['name']} ({device['serial']})"
+            for device in self.hass.data[DOMAIN]["coordinator"].data
+            if any(camera["is_shown"] for camera in device["cameras"])
+        }
+        if user_input is not None:
+            codes = {serial: code for serial, code in user_input.items() if code}
+            return self.async_create_entry(
+                title="", data={**self._options, "verification_codes": codes}
+            )
+
+        saved = self.config_entry.options.get("verification_codes", {})
+        schema = vol.Schema(
+            {
+                vol.Optional(serial, description={"suggested_value": saved.get(serial)}): str
+                for serial in devices
+            }
+        )
+        return self.async_show_form(
+            step_id="devices",
+            data_schema=schema,
+            description_placeholders={
+                "devices": "\n".join(f"- {name}: {serial}" for serial, name in devices.items())
+            },
+        )

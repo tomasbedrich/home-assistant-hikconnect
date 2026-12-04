@@ -59,9 +59,16 @@ async def async_setup_entry(
     data = hass.data[DOMAIN]
     api, coordinator = data["api"], data["coordinator"]
     verification_code = entry.options.get("verification_code") or None
+    verification_codes = entry.options.get("verification_codes", {})
 
     new_entities = [
-        HikConnectCamera(api, entry.entry_id, device_info, camera_info, verification_code)
+        HikConnectCamera(
+            api,
+            entry.entry_id,
+            device_info,
+            camera_info,
+            verification_codes.get(device_info["serial"]) or verification_code,
+        )
         for device_info in coordinator.data
         for camera_info in device_info["cameras"]
         if camera_info["is_shown"]
