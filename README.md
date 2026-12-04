@@ -11,6 +11,7 @@ A Home Assistant integration to communicate with Hikvision smart doorbells and N
 - Still image and live video of each camera channel via `camera` entities.
 - Unlock a lock connected to Hikvision outdoor station.
 - Report call status of an indoor station (idle, ringing, call in progress) + call source (number of building, floor, etc.).
+- Rings and alarms (motion, door open, ...) instantly as `event` entities, from the push messages of the cloud (experimental).
 - Answer, cancel, or hang up a call on an indoor station via `button` entities.
 - Arm, arm-silently, or disarm NVR alarm areas (camera groups) via `alarm_control_panel` entities.
 - Arm or disarm the alarm of an indoor station, change its scene and control its relays (experimental).
@@ -48,6 +49,7 @@ Options are in **Settings → Devices & Services → Hik-Connect → Configure**
 | Option | Description |
 |--------|-------------|
 | Scan interval (minutes) | How often device and area state is polled (default: 30, range: 5–1440). |
+| Use push messages | Get rings and alarms from the push messages of the cloud instead of polling the call status every 3 seconds (default: on). See [Push messages](#push-messages). |
 | Device verification code | Needed only for devices with **Image and Video Encryption** enabled. It is printed on the device label and used for both images and live video. One code is used for all devices of the account. |
 
 ## Cameras
@@ -71,6 +73,15 @@ Each NVR alarm area (group of cameras) is an `alarm_control_panel` entity:
 Use the standard `alarm_control_panel.alarm_disarm`, `alarm_arm_away` and `alarm_arm_home` actions. State is polled on the scan interval and refreshed right after arm/disarm.
 
 The integration also provides actions to create, update and delete areas. It is recommended to manage areas in the Hik-Connect app instead, see [docs/alarm-areas.md](docs/alarm-areas.md) for details and limitations.
+
+## Push messages
+
+Experimental. The integration connects to the push service of the Hik-Connect cloud like the mobile app does (the "LongLink", no Google services needed). Each device gets two `event` entities:
+
+- **Ring** fires when a call starts ringing. The call status sensor changes at the same moment and is polled only during a call.
+- **Alarm** fires for each alarm notification of the app. The event type is e.g. `motion`, `door_open`, `lock_open` or `other`, the attributes are the alarm code of the app (`alarm_type`), the channel and the notification text.
+
+If rings are missed, turn off **Use push messages** to go back to polling the call status. The alarm, scene and relays of indoor stations are still polled, the cloud sends no push message about them.
 
 ## Indoor station alarm and relays
 
