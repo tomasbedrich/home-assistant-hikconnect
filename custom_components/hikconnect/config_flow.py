@@ -116,7 +116,6 @@ class OptionsFlowHandler(config_entries.OptionsFlowWithReload):
         )
         return self.async_show_form(step_id="init", data_schema=options_schema)
 
-
     async def async_step_devices(self, user_input=None):
         """Optional verification code of each device, overriding the global one."""
         devices = {
@@ -124,6 +123,8 @@ class OptionsFlowHandler(config_entries.OptionsFlowWithReload):
             for device in self.hass.data[DOMAIN]["coordinator"].data
             if any(camera["is_shown"] for camera in device["cameras"])
         }
+        if not devices:
+            return self.async_create_entry(title="", data=self._options)
         if user_input is not None:
             codes = {serial: code for serial, code in user_input.items() if code}
             return self.async_create_entry(
