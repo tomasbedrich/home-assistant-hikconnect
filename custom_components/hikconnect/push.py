@@ -1,5 +1,6 @@
 """Push messages of the Hik-Connect cloud (LongLink of the app), see issue #86."""
 
+import asyncio
 import logging
 
 from hikconnect.api import HikConnect
@@ -17,14 +18,17 @@ _LOGGER = logging.getLogger(__name__)
 SIGNAL_PUSH = f"{DOMAIN}_push"
 
 
-async def async_start_push(hass: HomeAssistant, entry: ConfigEntry, api: HikConnect) -> Push:
+async def async_start_push(
+    hass: HomeAssistant, entry: ConfigEntry, api: HikConnect
+) -> tuple[Push, asyncio.Task]:
     """Connect in the background, the push client ID survives restarts in the storage."""
     store: Store[dict] = Store(hass, 1, f"{DOMAIN}.push.{entry.entry_id}")
     state = await store.async_load() or {}
 
     @callback
     def on_state(new_state: dict) -> None:
-        store.async_delay_save(lambda: new_state, 1)
+        # at once, a reload must not create another push client
+        hass.async_create_task(store.async_save(new_state))
 
     @callback
     def on_message(message: dict) -> None:
@@ -35,5 +39,5 @@ async def async_start_push(hass: HomeAssistant, entry: ConfigEntry, api: HikConn
         async_dispatcher_send(hass, SIGNAL_PUSH, {**parsed, "message": message.get("alert")})
 
     push = api.push(on_message, state, on_state)
-    entry.async_create_background_task(hass, push.run(), f"{DOMAIN} push")
-    return push
+    task = entry.async_create_background_task(hass, push.run(), f"{DOMAIN} push")
+    return push, task

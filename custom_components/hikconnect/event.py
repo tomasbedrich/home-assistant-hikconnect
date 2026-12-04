@@ -1,6 +1,7 @@
 """Rings and alarms from push messages, see issue #86."""
 
 import logging
+import time
 
 from homeassistant.components.event import EventDeviceClass, EventEntity
 from homeassistant.config_entries import ConfigEntry
@@ -12,6 +13,9 @@ from .const import DOMAIN
 from .push import SIGNAL_PUSH
 
 _LOGGER = logging.getLogger(__name__)
+
+# a ring message after this time is a new ring even if its end was missed
+RING_TIMEOUT = 60
 
 # common codes of AlarmType of the app, the rest is "other" with the code in `alarm_type`
 ALARM_EVENTS = {
@@ -85,16 +89,20 @@ class RingEvent(_PushEvent):
 
     def __init__(self, device_info: dict):
         super().__init__(device_info)
-        self._status: str | None = None
+        self._ringing_since: float | None = None
 
     def _handle(self, event: dict) -> None:
         if event["type"] != "call":
             return
+        if event["status"] != "ringing":
+            self._ringing_since = None
+            return
         # one ring can come in more messages
-        if event["status"] == "ringing" and self._status != "ringing":
+        now = time.monotonic()
+        if self._ringing_since is None or now - self._ringing_since > RING_TIMEOUT:
+            self._ringing_since = now
             self._trigger_event("ring", {"channel": event["channel"]})
             self.async_write_ha_state()
-        self._status = event["status"]
 
 
 class AlarmEvent(_PushEvent):
