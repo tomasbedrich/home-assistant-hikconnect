@@ -310,7 +310,7 @@ async def test_talk_ends_ringing_first(hass: HomeAssistant, caplog):
     camera = next(iter(hass.data[DOMAIN]["cameras"].values()))
     camera.entity_id = hass.states.async_entity_ids("camera")[0]
     statuses = iter(["ringing", "ringing", "call in progress", "call in progress", "idle"])
-    api.get_call_status.side_effect = lambda serial: {"status": next(statuses), "info": {}}
+    api.get_call_status.side_effect = lambda serial, **_: {"status": next(statuses), "info": {}}
     api.answer_call, api.hangup_call = AsyncMock(), AsyncMock()
 
     with patch("custom_components.hikconnect.camera.TALK_IDLE_TIMEOUT", 0.3), patch(

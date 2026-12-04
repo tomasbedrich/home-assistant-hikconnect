@@ -89,6 +89,7 @@ class Lock(CoordinatorEntity, LockEntity):
                 self._device_info["serial"],
                 self._camera_info["channel_number"],
                 self._lock_index,
+                isapi=self._device_info.get("isapi", False),
             )
         except Exception as exc:
             # The device (or Hik-Connect's cloud relay to it) can reject an unlock

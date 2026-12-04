@@ -5,6 +5,7 @@ from datetime import timedelta
 
 import aiohttp
 from hikconnect.api import HikConnect
+from hikconnect.exceptions import HikConnectError
 from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
@@ -71,13 +72,21 @@ class CallStatusSensor(SensorEntity):
         self._attr_available = False
 
     async def async_update(self) -> None:
-        get_call_status_coro = self._api.get_call_status(self._device_info["serial"])
+        get_call_status_coro = self._api.get_call_status(
+            self._device_info["serial"], isapi=self._device_info.get("isapi", False)
+        )
         try:
             res = await asyncio.wait_for(get_call_status_coro, SCAN_INTERVAL_TIMEOUT.seconds)
             self._attr_native_value = res["status"]
             self._attr_extra_state_attributes = res["info"]
             self._attr_available = True
-        except (asyncio.TimeoutError, aiohttp.ClientError, KeyError, json.decoder.JSONDecodeError):
+        except (
+            asyncio.TimeoutError,
+            aiohttp.ClientError,
+            HikConnectError,
+            KeyError,
+            json.decoder.JSONDecodeError,
+        ):
             if RAISE_ON_ERRORS:
                 _LOGGER.exception("Update of call status failed")
                 raise

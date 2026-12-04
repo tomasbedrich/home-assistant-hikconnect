@@ -344,7 +344,7 @@ class HikConnectCamera(Camera):
         """Answer and hang up a ringing call, the door station accepts a talk only when idle."""
         serial = self._device_info["serial"]
         try:
-            status = (await self._api.get_call_status(serial))["status"]
+            status = (await self._call_status())["status"]
         except (HikConnectError, aiohttp.ClientError, TimeoutError) as exc:
             _LOGGER.debug("Call status of %s unknown, talking anyway: %r", self.name, exc)
             return
@@ -364,9 +364,16 @@ class HikConnectCamera(Camera):
             time.monotonic() - answered,
         )
 
+    async def _call_status(self) -> dict:
+        return await self._api.get_call_status(
+            self._device_info["serial"],
+            isapi=self._device_info.get("isapi", False),
+            channel_number=self._camera_info["channel_number"],
+        )
+
     async def _wait_for_call_status(self, status: str) -> None:
         async with asyncio.timeout(CALL_STATE_TIMEOUT):
-            while (await self._api.get_call_status(self._device_info["serial"]))["status"] != status:
+            while (await self._call_status())["status"] != status:
                 await asyncio.sleep(CALL_STATE_POLL)
 
     async def _device_audio(self, session, convert) -> None:
