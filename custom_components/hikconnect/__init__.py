@@ -190,9 +190,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     # a failure must not block the rest of the integration
     await asyncio.gather(*(c.async_refresh() for c in relay_coordinators + alarm_coordinators))
 
-    push = None
+    push = push_task = None
     if entry.options.get("use_push", DEFAULT_USE_PUSH):
-        push = await async_start_push(hass, entry, api)
+        push, push_task = await async_start_push(hass, entry, api)
 
         @callback
         def refresh_on_push(event: dict) -> None:
@@ -213,6 +213,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
         "relay_coordinators": relay_coordinators,
         "alarm_coordinators": alarm_coordinators,
         "push": push,
+        "push_task": push_task,
     }
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -401,5 +402,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
         hass.services.async_remove(DOMAIN, "get_area_details")
         hass.services.async_remove(DOMAIN, "list_cameras")
         data = hass.data.pop(DOMAIN)
+        if data["push_task"]:
+            # before the API session closes under it
+            data["push_task"].cancel()
         await data["api"].close()
     return unload_ok

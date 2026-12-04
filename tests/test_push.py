@@ -93,3 +93,26 @@ async def test_polling_without_push(hass: HomeAssistant):
     polls = api.get_call_status.await_count
     await _tick(hass, 4)
     assert api.get_call_status.await_count > polls
+
+
+async def test_lagging_poll_keeps_ringing(hass: HomeAssistant):
+    api = _api()
+    await _setup(hass, api)
+    # the cloud does not know about the call yet
+    _send(api, "3,3,2026-01-01 10:00:00,D1,1")
+    await hass.async_block_till_done()
+    assert api.get_call_status.await_count >= 2
+    assert hass.states.get(CALL).state == "ringing"
+
+
+async def test_ring_after_missed_end(hass: HomeAssistant, monkeypatch):
+    api = _api()
+    await _setup(hass, api)
+    _send(api, "3,3,2026-01-01 10:00:00,D1,1")
+    await hass.async_block_till_done()
+    first = hass.states.get(RING).state
+    # the end of the call never came, a ring a minute later is a new one
+    monkeypatch.setattr("custom_components.hikconnect.event.RING_TIMEOUT", -1)
+    _send(api, "3,3,2026-01-01 10:01:30,D1,1")
+    await hass.async_block_till_done()
+    assert hass.states.get(RING).state != first
