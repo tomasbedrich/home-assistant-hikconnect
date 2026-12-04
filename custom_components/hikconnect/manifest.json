@@ -14,7 +14,7 @@
 	],
 	"documentation": "https://github.com/tomasbedrich/home-assistant-hikconnect",
 	"integration_type": "hub",
-	"iot_class": "cloud_polling",
+	"iot_class": "cloud_push",
 	"issue_tracker": "https://github.com/tomasbedrich/home-assistant-hikconnect/issues",
 	"loggers": [
 		"custom_components.hikconnect",

@@ -26,12 +26,14 @@
         "data": {
           "scan_interval_minutes": "Scan interval (minutes)",
           "indoor_station_scan_interval_seconds": "Indoor station scan interval (seconds)",
-          "verification_code": "Device verification code"
+          "verification_code": "Device verification code",
+          "use_push": "Use push messages"
         },
         "description": "How often to poll the Hik-Connect cloud for device, camera, and area status updates (5–60 minutes).",
         "data_description": {
           "indoor_station_scan_interval_seconds": "How often to poll the alarm, scene and relays of indoor stations (10-3600 seconds). Changes made on the indoor station itself appear in Home Assistant after this time.",
-          "verification_code": "Needed only for devices with \"Image and Video Encryption\" enabled. It is printed on the device label (usually 6 upper-case letters)."
+          "verification_code": "Needed only for devices with \"Image and Video Encryption\" enabled. It is printed on the device label (usually 6 upper-case letters).",
+          "use_push": "Get rings and alarms instantly from the cloud instead of polling the call status every 3 seconds. Turn it off if rings are missed."
         }
       }
     }

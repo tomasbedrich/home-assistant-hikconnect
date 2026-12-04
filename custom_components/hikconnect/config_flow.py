@@ -9,6 +9,7 @@ from homeassistant.core import callback
 
 from .const import (
     DEFAULT_INDOOR_STATION_SCAN_INTERVAL_SECONDS,
+    DEFAULT_USE_PUSH,
     DEFAULT_SCAN_INTERVAL_MINUTES,
     DOMAIN,
 )
@@ -105,6 +106,10 @@ class OptionsFlowHandler(config_entries.OptionsFlowWithReload):
                         DEFAULT_INDOOR_STATION_SCAN_INTERVAL_SECONDS,
                     ),
                 ): vol.All(int, vol.Range(min=10, max=3600)),
+                vol.Required(
+                    "use_push",
+                    default=self.config_entry.options.get("use_push", DEFAULT_USE_PUSH),
+                ): bool,
                 vol.Optional(
                     "verification_code",
                     description={

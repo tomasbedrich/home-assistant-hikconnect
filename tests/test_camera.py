@@ -57,8 +57,21 @@ async def _live_stream(serial, channel, main_stream=True, verification_code=None
             await asyncio.sleep(0.04)
 
 
+class FakePush:
+    """hikconnect.push.Push which is connected and delivers what a test sends."""
+
+    def __init__(self, on_message, state=None, on_state=None):
+        self.on_message = on_message
+        self.connected = asyncio.Event()
+        self.connected.set()
+
+    async def run(self):
+        """Returns at once, tests wait for background tasks."""
+
+
 def _api():
     api = MagicMock()
+    api.push = MagicMock(side_effect=FakePush)
     api.login = AsyncMock()
     api.is_refresh_login_needed.return_value = False
     api.get_devices = lambda: _agen([{

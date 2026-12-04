@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import time
 from datetime import timedelta
 
 import aiohttp
@@ -11,7 +12,8 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import (
@@ -19,12 +21,15 @@ from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
 )
 from .const import DOMAIN
+from .push import SIGNAL_PUSH
 
 _LOGGER = logging.getLogger(__name__)
 
 SCAN_INTERVAL = timedelta(seconds=3)  # TODO make it configurable via UI?
 SCAN_INTERVAL_TIMEOUT = timedelta(seconds=2.8)
 RAISE_ON_ERRORS = False  # TODO make it configurable via UI?
+# keep polling after a call message, the call status of the cloud may change a bit later
+POLL_AFTER_PUSH = 60
 
 
 def _patch_hikconnect_logger():
@@ -44,13 +49,13 @@ def _patch_hikconnect_logger():
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     data = hass.data[DOMAIN]
-    api, coordinator = data["api"], data["coordinator"]
+    api, coordinator, push = data["api"], data["coordinator"], data["push"]
 
     _patch_hikconnect_logger()
 
     new_entities = []
     for device_info in coordinator.data:
-        new_entities.append(CallStatusSensor(api, device_info))
+        new_entities.append(CallStatusSensor(api, device_info, push))
         new_entities.append(LocalIpSensor(coordinator, device_info["id"]))
         new_entities.append(WanIpSensor(coordinator, device_info["id"]))
         new_entities.append(WifiSignalSensor(coordinator, device_info["id"]))
@@ -64,13 +69,33 @@ class CallStatusSensor(SensorEntity):
     Represents a call status of an indoor station.
     """
 
-    def __init__(self, api: HikConnect, device_info: dict):
+    def __init__(self, api: HikConnect, device_info: dict, push=None):
         super().__init__()
         self._api = api
         self._device_info = device_info
+        self._push = push
+        self._poll_until = 0.0
         self._attr_available = False
 
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_PUSH, self._on_push))
+
+    @callback
+    def _on_push(self, event: dict) -> None:
+        if event["type"] != "call" or event["serial"] != self._device_info["serial"]:
+            return
+        _LOGGER.debug("Call status of '%s' from push: %s", event["serial"], event["status"])
+        self._attr_native_value = event["status"]
+        self._attr_available = True
+        self._poll_until = time.monotonic() + POLL_AFTER_PUSH
+        self.async_write_ha_state()
+        # caller info and the following changes
+        self.async_schedule_update_ha_state(True)
+
     async def async_update(self) -> None:
+        idle = self._attr_available and self.native_value == "idle"
+        if self._push and self._push.connected.is_set() and idle and time.monotonic() > self._poll_until:
+            return  # the push tells when a call starts
         get_call_status_coro = self._api.get_call_status(self._device_info["serial"])
         try:
             res = await asyncio.wait_for(get_call_status_coro, SCAN_INTERVAL_TIMEOUT.seconds)
