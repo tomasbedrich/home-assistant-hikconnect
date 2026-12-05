@@ -122,3 +122,20 @@ async def test_ring_after_missed_end(hass: HomeAssistant, monkeypatch):
     _send(api, "3,3,2026-01-01 10:01:30,D1,1")
     await hass.async_block_till_done()
     assert hass.states.get(RING).state != first
+
+
+async def test_hang_up_while_device_still_rings(hass: HomeAssistant):
+    # issue #86: the device reported the ring 0.2 s after the "hang up" push
+    api = _api()
+    await _setup(hass, api)
+    api.get_call_status.return_value = {"status": "ringing", "info": {}}
+    _send(api, "14,2026-01-01 10:00:00,D1,0,4,abc,1,")
+    await hass.async_block_till_done()
+    polls = api.get_call_status.await_count
+    _send(api, "3,20,2026-01-01 10:00:06,D1,0")
+    await hass.async_block_till_done()
+    assert api.get_call_status.await_count == polls, "no caller info after the end of a call"
+    assert hass.states.get(CALL).state == "idle"
+    await _tick(hass, 4)
+    assert api.get_call_status.await_count > polls
+    assert hass.states.get(CALL).state == "idle"

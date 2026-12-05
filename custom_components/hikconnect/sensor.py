@@ -31,7 +31,7 @@ SCAN_INTERVAL_TIMEOUT = timedelta(seconds=2.8)
 RAISE_ON_ERRORS = False  # TODO make it configurable via UI?
 # keep polling after a call message, the call status of the cloud may change a bit later
 POLL_AFTER_PUSH = 60
-# a poll may not know about a call announced by the push yet
+# a poll may not know about a call start or end announced by the push yet
 TRUST_PUSH = 10
 
 
@@ -79,6 +79,7 @@ class CallStatusSensor(SensorEntity):
         self._push = push
         self._poll_until = 0.0
         self._push_time = 0.0
+        self._push_status = None
         self._attr_available = False
 
     async def async_added_to_hass(self) -> None:
@@ -91,11 +92,13 @@ class CallStatusSensor(SensorEntity):
         _LOGGER.debug("Call status of '%s' from push: %s", event["serial"], event["status"])
         self._attr_native_value = event["status"]
         self._attr_available = True
+        self._push_status = event["status"]
         self._push_time = time.monotonic()
         self._poll_until = self._push_time + POLL_AFTER_PUSH
         self.async_write_ha_state()
-        # caller info and the following changes
-        self.async_schedule_update_ha_state(True)
+        # the app asks for the caller info on a ring only, the device reports the ring a bit longer
+        if event["status"] != "idle":
+            self.async_schedule_update_ha_state(True)
 
     async def async_update(self) -> None:
         idle = self._attr_available and self.native_value == "idle"
@@ -108,9 +111,12 @@ class CallStatusSensor(SensorEntity):
         )
         try:
             res = await asyncio.wait_for(get_call_status_coro, SCAN_INTERVAL_TIMEOUT.seconds)
-            lagging = res["status"] == "idle" and time.monotonic() - self._push_time < TRUST_PUSH
+            ended = self._push_status == "idle"
+            lagging = (res["status"] == "idle") != ended and time.monotonic() - self._push_time < TRUST_PUSH
             if lagging:
-                _LOGGER.debug("Call status poll says idle, keeping '%s' from push", self.native_value)
+                _LOGGER.debug(
+                    "Call status poll says '%s', keeping '%s' from push", res["status"], self.native_value
+                )
             else:
                 self._attr_native_value = res["status"]
             self._attr_extra_state_attributes = res["info"]
