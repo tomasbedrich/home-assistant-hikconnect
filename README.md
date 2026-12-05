@@ -50,7 +50,7 @@ Options are in **Settings → Devices & Services → Hik-Connect → Configure**
 |--------|-------------|
 | Scan interval (minutes) | How often device and area state is polled (default: 30, range: 5–1440). |
 | Use push messages | Get rings and alarms from the push messages of the cloud instead of polling the call status every 3 seconds (default: on). See [Push messages](#push-messages). |
-| Device verification code | Needed only for devices with **Image and Video Encryption** enabled. It is printed on the device label and used for both images and live video. One code is used for all devices of the account. |
+| Device verification code | Needed only for devices with **Image and Video Encryption** enabled. It is printed on the device label and used for both images and live video. A device with its own code can get it in the next step, the others use this one. |
 
 ## Cameras
 
