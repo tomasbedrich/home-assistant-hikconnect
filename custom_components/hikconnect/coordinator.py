@@ -4,6 +4,7 @@ from typing import Callable
 
 import aiohttp
 from hikconnect.api import HikConnect
+from hikconnect.push import mask_serial
 from hikconnect.exceptions import HikConnectError
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -94,7 +95,7 @@ class RelayCoordinator(IndoorStationCoordinator):
             self.is_momentary.setdefault(relay["id"], relay["duration"] > 0)
         if relays and all(self.is_momentary.values()):
             self.update_interval = None  # buttons have no state
-        _LOGGER.debug("Relays of '%s': %s, momentary: %s", self.serial, relays, self.is_momentary)
+        _LOGGER.debug("Relays of '%s': %s, momentary: %s", mask_serial(self.serial), relays, self.is_momentary)
         return {relay["id"]: relay for relay in relays}
 
 
@@ -111,7 +112,7 @@ class AlarmCoordinator(IndoorStationCoordinator):
             self.capabilities = await self.api.get_intercom_capabilities(self.serial)
             supported = self.capabilities["alarm"] or self.capabilities["scenes"]
             self.update_interval = self.scan_interval if supported else None
-            _LOGGER.info("Capabilities of '%s': %s", self.serial, self.capabilities)
+            _LOGGER.info("Capabilities of '%s': %s", mask_serial(self.serial), self.capabilities)
         if not (self.capabilities["alarm"] or self.capabilities["scenes"]):
             return None
         return {

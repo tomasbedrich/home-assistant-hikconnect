@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import aiohttp
 from hikconnect.api import HikConnect
+from hikconnect.push import mask_serial
 from hikconnect.exceptions import HikConnectError
 from homeassistant.components.sensor import (
     SensorEntity,
@@ -89,7 +90,7 @@ class CallStatusSensor(SensorEntity):
     def _on_push(self, event: dict) -> None:
         if event["type"] != "call" or event["serial"] != self._device_info["serial"]:
             return
-        _LOGGER.debug("Call status of '%s' from push: %s", event["serial"], event["status"])
+        _LOGGER.debug("Call status of '%s' from push: %s", mask_serial(event["serial"]), event["status"])
         self._attr_native_value = event["status"]
         self._attr_available = True
         self._push_status = event["status"]

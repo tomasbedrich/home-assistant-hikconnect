@@ -5,6 +5,7 @@ from datetime import timedelta
 
 import aiohttp
 from hikconnect.api import HikConnect
+from hikconnect.push import mask_serial
 from hikconnect.exceptions import HikConnectError, LoginError
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
@@ -84,7 +85,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
                     continue
                 devices.append(device)
             for device_info in devices:
-                _LOGGER.info("Getting cameras for device: '%s'", device_info["serial"])
+                _LOGGER.info("Getting cameras for device: '%s'", mask_serial(device_info["serial"]))
                 cameras = [
                     c
                     async for c in api.get_cameras(device_info["serial"])
@@ -92,7 +93,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
                 ]
                 device_info.update({"cameras": cameras})
 
-                _LOGGER.info("Getting areas for device: '%s'", device_info["serial"])
+                _LOGGER.info("Getting areas for device: '%s'", mask_serial(device_info["serial"]))
                 try:
                     areas = [area async for area in api.get_areas(device_info["serial"])]
                     # Enrich each area with its member camera list
@@ -104,18 +105,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
                 except Exception as exc:  # noqa: BLE001
                     _LOGGER.debug(
                         "Could not fetch areas for device '%s' (device may not support them): %s",
-                        device_info["serial"], exc
+                        mask_serial(device_info["serial"]), exc
                     )
                     areas = []
                 device_info["areas"] = areas
                 if areas:
                     _LOGGER.info(
-                        "Found %d area(s) for device '%s'", len(areas), device_info["serial"]
+                        "Found %d area(s) for device '%s'", len(areas), mask_serial(device_info["serial"])
                     )
                 else:
                     _LOGGER.debug(
                         "No areas found for device '%s' (device may not support area management)",
-                        device_info["serial"],
+                        mask_serial(device_info["serial"]),
                     )
 
             return devices
@@ -230,7 +231,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
             result = await api.create_area(device_serial, group_name, resource_ids)
             _LOGGER.info(
                 "create_area succeeded: '%s' on device '%s' → %s",
-                group_name, device_serial, result,
+                group_name, mask_serial(device_serial), result,
             )
             await coordinator.async_request_refresh()
         except Exception as exc:
@@ -258,7 +259,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
         try:
             _LOGGER.info(
                 "update_area: updating groupId=%s on device '%s'",
-                group_id, device_serial,
+                group_id, mask_serial(device_serial),
             )
             result = await api.update_area(device_serial, group_id, group_name, resource_ids)
             _LOGGER.info(

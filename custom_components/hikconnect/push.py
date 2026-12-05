@@ -4,7 +4,7 @@ import asyncio
 import logging
 
 from hikconnect.api import HikConnect
-from hikconnect.push import Push, parse_message
+from hikconnect.push import Push, parse_message, redact
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -34,7 +34,7 @@ async def async_start_push(
     def on_message(message: dict) -> None:
         parsed = parse_message(message)
         _LOGGER.debug(
-            "Push message: %s", {k: v for k, v in parsed.items() if k != "content"}
+            "Push message: %s", redact({k: v for k, v in parsed.items() if k != "content"})
         )
         async_dispatcher_send(hass, SIGNAL_PUSH, {**parsed, "message": message.get("alert")})
 

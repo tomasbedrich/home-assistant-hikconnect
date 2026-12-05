@@ -20,6 +20,7 @@ Mode mapping
 import logging
 
 from hikconnect.api import HikConnect
+from hikconnect.push import mask_serial
 from homeassistant.components.alarm_control_panel import (
     AlarmControlPanelEntity,
     AlarmControlPanelEntityFeature,
@@ -221,7 +222,7 @@ class HikConnectAlarmArea(CoordinatorEntity, AlarmControlPanelEntity):
         group_id = self._current_area_info().get("group_id")
         _LOGGER.info(
             "Disarming area groupId=%s on device '%s'",
-            group_id, self._device_info["serial"],
+            group_id, mask_serial(self._device_info["serial"]),
         )
         await self._api.disarm_area(self._device_info["serial"], group_id)
         await self.coordinator.async_request_refresh()
@@ -231,7 +232,7 @@ class HikConnectAlarmArea(CoordinatorEntity, AlarmControlPanelEntity):
         group_id = self._current_area_info().get("group_id")
         _LOGGER.info(
             "Arming area groupId=%s on device '%s' (away)",
-            group_id, self._device_info["serial"],
+            group_id, mask_serial(self._device_info["serial"]),
         )
         await self._api.arm_area(self._device_info["serial"], group_id)
         await self.coordinator.async_request_refresh()
@@ -241,7 +242,7 @@ class HikConnectAlarmArea(CoordinatorEntity, AlarmControlPanelEntity):
         group_id = self._current_area_info().get("group_id")
         _LOGGER.info(
             "Arming area groupId=%s on device '%s' (home/silent)",
-            group_id, self._device_info["serial"],
+            group_id, mask_serial(self._device_info["serial"]),
         )
         await self._api.arm_area_silent(self._device_info["serial"], group_id)
         await self.coordinator.async_request_refresh()

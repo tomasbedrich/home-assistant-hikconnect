@@ -14,9 +14,12 @@ import contextlib
 import hmac
 import logging
 import os
+import re
 import struct
 import time
 from urllib.parse import parse_qs, urlsplit
+
+from hikconnect.push import mask_serial
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -35,6 +38,11 @@ AUDIO_CODECS = {PT_PCMU: "PCMU", PT_PCMA: "PCMA"}
 AUDIO_PACKET = 160
 AUDIO_RATE = 8000
 BACKCHANNEL = "www.onvif.org/ver20/backchannel"
+
+
+def _mask_path(path: str) -> str:
+    """Mask the device serial in the `<entry_id>/<serial>/<channel>` path of a camera."""
+    return re.sub(r"^(/?[^/]+/)([^/]+)", lambda m: m[1] + mask_serial(m[2]), path)
 
 
 def nal_units(data: bytes) -> list[bytes]:
@@ -179,7 +187,7 @@ class _Session:
             method, url, headers = request
             status, extra, body = await self._request(method, url, headers)
             _LOGGER.debug(
-                "RTSP %s %s %s: %s", self.peer, method, urlsplit(url).path, status
+                "RTSP %s %s %s: %s", self.peer, method, _mask_path(urlsplit(url).path), status
             )
             response = [f"RTSP/1.0 {status}", f"CSeq: {headers.get('cseq', '0')}", *extra]
             if self.channels or method == "SETUP":
@@ -241,7 +249,7 @@ class _Session:
         camera = self.server.cameras.get(path)
         token = (parse_qs(split.query).get("auth") or [""])[0].encode()
         if camera is None or not hmac.compare_digest(token, camera.token.encode()):
-            _LOGGER.debug("Refused RTSP client %s for %s", self.peer, path)
+            _LOGGER.debug("Refused RTSP client %s for %s", self.peer, _mask_path(path))
             return "401 Unauthorized", [], ""
         if self.frames is None:
             frames = camera.frames()

@@ -6,6 +6,7 @@ import time
 
 import aiohttp
 from hikconnect.api import HikConnect
+from hikconnect.push import mask_serial
 from hikconnect.exceptions import HikConnectError
 from homeassistant.components.camera import Camera, CameraEntityFeature
 from homeassistant.config_entries import ConfigEntry
@@ -144,7 +145,7 @@ class HikConnectCamera(Camera):
         _LOGGER.debug(
             "%s of %s (%s): support_talk %s",
             camera_info["name"],
-            device_info["serial"],
+            mask_serial(device_info["serial"]),
             device_info["type"],
             device_info.get("talk"),
         )

@@ -82,6 +82,16 @@ async def test_alarm_event(hass: HomeAssistant):
     assert hass.states.get(ALARM).attributes["alarm_type"] == 99999
 
 
+async def test_push_log_masks_serial(hass: HomeAssistant, caplog):
+    caplog.set_level("DEBUG")
+    api = _api()
+    await _setup(hass, api)
+    _send(api, "1,2026-01-01 10:00:02,D12345678,1,10002,,,,,0")
+    await hass.async_block_till_done()
+    assert "D12345678" not in caplog.text
+    assert "'serial': '***678'" in caplog.text
+
+
 async def test_alarm_refreshes_indoor_station(hass: HomeAssistant):
     station = FakeStation()
     await _setup(hass, station.api)
