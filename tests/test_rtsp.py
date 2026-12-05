@@ -322,7 +322,7 @@ async def test_talk_ends_ringing_first(hass: HomeAssistant, caplog):
                 break
             await asyncio.sleep(0.05)
 
-    api.answer_call.assert_awaited_once_with("D1")
-    api.hangup_call.assert_awaited_once_with("D1")
+    api.answer_call.assert_awaited_once_with("D1", isapi=False, channel_number=1)
+    api.hangup_call.assert_awaited_once_with("D1", isapi=False, channel_number=1)
     assert api.talk.calls == [("D1", 1)]
     assert "answering and hanging up" in caplog.text

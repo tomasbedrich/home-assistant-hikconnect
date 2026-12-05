@@ -39,6 +39,12 @@ async def async_setup_entry(
         add_when_available(entry, relay_coordinator, async_add_entities, create)
 
 
+def _call_target(device_info: dict) -> dict:
+    """The app signals the call on the first camera channel of support_isapi devices."""
+    cameras = device_info.get("cameras") or [{"channel_number": 1}]
+    return {"isapi": device_info.get("isapi", False), "channel_number": cameras[0]["channel_number"]}
+
+
 class AnswerCallButton(ButtonEntity):
     """
     Represents a answer call operation of an indoor station.
@@ -50,7 +56,7 @@ class AnswerCallButton(ButtonEntity):
         self._device_info = device_info
 
     async def async_press(self) -> None:
-        await self._api.answer_call(self._device_info["serial"])
+        await self._api.answer_call(self._device_info["serial"], **_call_target(self._device_info))
 
     @property
     def name(self):
@@ -83,7 +89,7 @@ class CancelCallButton(ButtonEntity):
         self._device_info = device_info
 
     async def async_press(self) -> None:
-        await self._api.cancel_call(self._device_info["serial"])
+        await self._api.cancel_call(self._device_info["serial"], **_call_target(self._device_info))
 
     @property
     def name(self):
@@ -116,7 +122,7 @@ class HangupCallButton(ButtonEntity):
         self._device_info = device_info
 
     async def async_press(self) -> None:
-        await self._api.hangup_call(self._device_info["serial"])
+        await self._api.hangup_call(self._device_info["serial"], **_call_target(self._device_info))
 
     @property
     def name(self):

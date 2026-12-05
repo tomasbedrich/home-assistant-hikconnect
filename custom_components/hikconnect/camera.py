@@ -359,10 +359,18 @@ class HikConnectCamera(Camera):
             return
         _LOGGER.debug("%s is ringing, answering and hanging up before the talk", self.name)
         start = time.monotonic()
-        await self._api.answer_call(serial)
+        await self._api.answer_call(
+            serial,
+            isapi=self._device_info.get("isapi", False),
+            channel_number=self._camera_info["channel_number"],
+        )
         await self._wait_for_call_status("call in progress")
         answered = time.monotonic()
-        await self._api.hangup_call(serial)
+        await self._api.hangup_call(
+            serial,
+            isapi=self._device_info.get("isapi", False),
+            channel_number=self._camera_info["channel_number"],
+        )
         await self._wait_for_call_status("idle")
         _LOGGER.debug(
             "%s answered in %.1f s, idle %.1f s after hanging up",
