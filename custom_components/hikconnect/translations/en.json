@@ -8,12 +8,21 @@
           "password": "Password",
           "base_url": "Hik-Connect API URL"
         }
+      },
+      "captcha": {
+        "title": "CAPTCHA",
+        "description": "{captcha}",
+        "data": {
+          "captcha": "CAPTCHA code"
+        }
       }
     },
     "error": {
-      "login_failed": "Authentication failure. May be a wrong username/password combination or CAPTCHA. Try logging in using official Hik-Connect application.",
+      "login_failed": "Authentication failure. May be a wrong username/password combination. Try logging in using official Hik-Connect application.",
       "unknown": "Unknown error.",
-      "invalid_base_url": "The URL needs to be in form: http(s)://example.com"
+      "invalid_base_url": "The URL needs to be in form: http(s)://example.com",
+      "captcha_required": "Enter the code from the picture.",
+      "captcha_failed": "Wrong CAPTCHA code, try the new picture."
     },
     "abort": {
       "already_configured": "Already configured for this username."
