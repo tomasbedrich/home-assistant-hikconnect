@@ -99,13 +99,13 @@ class CallStatusSensor(SensorEntity):
     async def async_update(self) -> None:
         if self._pushed:
             return  # polling is only a fallback until the push connects
-        if self._push and self._push.connected.is_set():
-            _LOGGER.debug("Push connected, last poll of the call status")
-            self._pushed = True
         res = await self._get_call_status()
         if res:
             self._attr_native_value = res["status"]
             self._attr_extra_state_attributes = res["info"]
+            if self._push and self._push.connected.is_set():
+                _LOGGER.debug("Push connected, stopping to poll the call status")
+                self._pushed = True
         self._attr_available = bool(res)
 
     async def _get_call_status(self) -> dict | None:

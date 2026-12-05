@@ -2,6 +2,7 @@ from datetime import timedelta
 from unittest.mock import AsyncMock
 
 import pytest
+from hikconnect.exceptions import HikConnectError
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
@@ -72,6 +73,15 @@ async def test_polling_until_push_connects(hass: HomeAssistant):
     assert api.get_call_status.await_count > polls
 
     pushes[0].connected.set()
+    status = api.get_call_status.return_value
+    api.get_call_status.side_effect = HikConnectError("timeout")
+    polls = api.get_call_status.await_count
+    await _tick(hass, 4)
+    await _tick(hass, 8)
+    # a failed poll does not end the polling yet
+    assert api.get_call_status.await_count >= polls + 2
+    api.get_call_status.side_effect = None
+    api.get_call_status.return_value = status
     await _tick(hass, 4)
     polls = api.get_call_status.await_count
     await _tick(hass, 10)
