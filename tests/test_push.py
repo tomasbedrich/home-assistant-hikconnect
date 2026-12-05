@@ -28,13 +28,13 @@ def _send(api, ext, alert="text"):
     api.push.call_args.args[0]({"ext": ext, "alert": alert})
 
 
-async def test_call_status_from_push(hass: HomeAssistant):
+async def test_call_status_from_push(hass: HomeAssistant, monkeypatch):
     api = _api()
     await _setup(hass, api)
     assert hass.states.get(CALL).state == "idle"
     polls = api.get_call_status.await_count
-    await _tick(hass, 10)
-    assert api.get_call_status.await_count == polls, "no polling while push tells about calls"
+    await _tick(hass, 4)
+    assert api.get_call_status.await_count > polls, "polling until the push delivers a call"
 
     api.get_call_status.return_value = {"status": "ringing", "info": {"building_number": 1}}
     _send(api, "3,3,2026-01-01 10:00:00,D1,1")
@@ -53,9 +53,15 @@ async def test_call_status_from_push(hass: HomeAssistant):
     await _tick(hass, 4)
     assert api.get_call_status.await_count > polls
     api.get_call_status.return_value = {"status": "idle", "info": {}}
+    monkeypatch.setattr("custom_components.hikconnect.sensor.POLL_AFTER_PUSH", -1)
     _send(api, "3,20,2026-01-01 10:00:30,D1,1")
     await _tick(hass, 4)
     assert hass.states.get(CALL).state == "idle"
+
+    # no polling while the push tells about calls
+    polls = api.get_call_status.await_count
+    await _tick(hass, 10)
+    assert api.get_call_status.await_count == polls
 
 
 async def test_alarm_event(hass: HomeAssistant):

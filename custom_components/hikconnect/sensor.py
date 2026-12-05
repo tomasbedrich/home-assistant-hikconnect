@@ -99,7 +99,9 @@ class CallStatusSensor(SensorEntity):
 
     async def async_update(self) -> None:
         idle = self._attr_available and self.native_value == "idle"
-        if self._push and self._push.connected.is_set() and idle and time.monotonic() > self._poll_until:
+        # trust the push only once it delivered a call of this device, it does not for all (#86)
+        pushed = self._push_time and self._push and self._push.connected.is_set()
+        if pushed and idle and time.monotonic() > self._poll_until:
             return  # the push tells when a call starts
         get_call_status_coro = self._api.get_call_status(
             self._device_info["serial"], isapi=self._device_info.get("isapi", False)
