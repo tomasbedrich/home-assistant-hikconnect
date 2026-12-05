@@ -78,7 +78,7 @@ The integration also provides actions to create, update and delete areas. It is 
 
 Experimental. The integration connects to the push service of the Hik-Connect cloud like the mobile app does (the "LongLink", no Google services needed). Each device gets two `event` entities:
 
-- **Ring** fires when a call starts ringing. The call status sensor changes at the same moment. It is polled every 3 seconds until the first ring arrives as a push message, then only during a call.
+- **Ring** fires when a call starts ringing. The call status sensor changes at the same moment. It is polled every 3 seconds only until the push connects, then it changes by push messages alone.
 - **Alarm** fires for each alarm notification of the app. The event type is e.g. `motion`, `door_open`, `lock_open` or `other`, the attributes are the alarm code of the app (`alarm_type`), the channel and the notification text.
 
 If rings are missed, turn off **Use push messages** to go back to polling the call status. The alarm, scene and relays of indoor stations are still polled, the cloud sends no push message about them.

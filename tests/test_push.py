@@ -6,7 +6,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from test_camera import _api, _setup
+from test_camera import FakePush, _api, _setup
 from test_indoor_station import FakeStation
 
 CALL = "sensor.doorbell_call_status"
@@ -28,19 +28,18 @@ def _send(api, ext, alert="text"):
     api.push.call_args.args[0]({"ext": ext, "alert": alert})
 
 
-async def test_call_status_from_push(hass: HomeAssistant, monkeypatch):
+async def test_call_status_from_push(hass: HomeAssistant):
     api = _api()
     await _setup(hass, api)
     assert hass.states.get(CALL).state == "idle"
-    polls = api.get_call_status.await_count
-    await _tick(hass, 4)
-    assert api.get_call_status.await_count > polls, "polling until the push delivers a call"
 
     api.get_call_status.return_value = {"status": "ringing", "info": {"building_number": 1}}
+    polls = api.get_call_status.await_count
     _send(api, "3,3,2026-01-01 10:00:00,D1,1")
     await hass.async_block_till_done()
     assert hass.states.get(CALL).state == "ringing"
     assert hass.states.get(CALL).attributes["building_number"] == 1
+    assert api.get_call_status.await_count == polls + 1, "one caller info read on a ring"
     assert hass.states.get(RING).attributes["event_type"] == "ring"
     ring_time = hass.states.get(RING).state
     # the same ring in another message
@@ -48,18 +47,37 @@ async def test_call_status_from_push(hass: HomeAssistant, monkeypatch):
     await hass.async_block_till_done()
     assert hass.states.get(RING).state == ring_time
 
-    # polled until the call ends
+    # the device still reports the ring after the end of the call, issue #86
+    polls = api.get_call_status.await_count
+    _send(api, "3,20,2026-01-01 10:00:30,D1,1")
+    await _tick(hass, 10)
+    assert hass.states.get(CALL).state == "idle"
+    assert api.get_call_status.await_count == polls, "no read on the end of a call"
+
+
+async def test_polling_until_push_connects(hass: HomeAssistant):
+    api = _api()
+    pushes = []
+
+    def unconnected_push(*args):
+        push = FakePush(*args)
+        push.connected.clear()
+        pushes.append(push)
+        return push
+
+    api.push.side_effect = unconnected_push
+    await _setup(hass, api)
     polls = api.get_call_status.await_count
     await _tick(hass, 4)
     assert api.get_call_status.await_count > polls
-    api.get_call_status.return_value = {"status": "idle", "info": {}}
-    monkeypatch.setattr("custom_components.hikconnect.sensor.POLL_AFTER_PUSH", -1)
-    _send(api, "3,20,2026-01-01 10:00:30,D1,1")
-    await _tick(hass, 4)
-    assert hass.states.get(CALL).state == "idle"
 
-    # no polling while the push tells about calls
+    pushes[0].connected.set()
+    await _tick(hass, 4)
     polls = api.get_call_status.await_count
+    await _tick(hass, 10)
+    assert api.get_call_status.await_count == polls
+    # no switching back to polling
+    pushes[0].connected.clear()
     await _tick(hass, 10)
     assert api.get_call_status.await_count == polls
 
@@ -111,16 +129,6 @@ async def test_polling_without_push(hass: HomeAssistant):
     assert api.get_call_status.await_count > polls
 
 
-async def test_lagging_poll_keeps_ringing(hass: HomeAssistant):
-    api = _api()
-    await _setup(hass, api)
-    # the cloud does not know about the call yet
-    _send(api, "3,3,2026-01-01 10:00:00,D1,1")
-    await hass.async_block_till_done()
-    assert api.get_call_status.await_count >= 2
-    assert hass.states.get(CALL).state == "ringing"
-
-
 async def test_ring_after_missed_end(hass: HomeAssistant, monkeypatch):
     api = _api()
     await _setup(hass, api)
@@ -132,20 +140,3 @@ async def test_ring_after_missed_end(hass: HomeAssistant, monkeypatch):
     _send(api, "3,3,2026-01-01 10:01:30,D1,1")
     await hass.async_block_till_done()
     assert hass.states.get(RING).state != first
-
-
-async def test_hang_up_while_device_still_rings(hass: HomeAssistant):
-    # issue #86: the device reported the ring 0.2 s after the "hang up" push
-    api = _api()
-    await _setup(hass, api)
-    api.get_call_status.return_value = {"status": "ringing", "info": {}}
-    _send(api, "14,2026-01-01 10:00:00,D1,0,4,abc,1,")
-    await hass.async_block_till_done()
-    polls = api.get_call_status.await_count
-    _send(api, "3,20,2026-01-01 10:00:06,D1,0")
-    await hass.async_block_till_done()
-    assert api.get_call_status.await_count == polls, "no caller info after the end of a call"
-    assert hass.states.get(CALL).state == "idle"
-    await _tick(hass, 4)
-    assert api.get_call_status.await_count > polls
-    assert hass.states.get(CALL).state == "idle"
