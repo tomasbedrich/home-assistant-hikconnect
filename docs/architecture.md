@@ -4,7 +4,7 @@ Developer documentation of the mechanisms which are not obvious from one file. I
 integration and the parts of the [`hikconnect` library] it relies on. Each section gives the rule,
 the reason and where the code is.
 
-Keep it current: a change of anything described here updates this file in the same commit, see
+It describes the state of 3.5.0. Keep it current: a change of anything described here updates this file in the same commit, see
 [AGENTS.md](../AGENTS.md).
 
 - "The app" is the official Hik-Connect Android app 7.0.220.1028, decompiled with jadx. Classes are
@@ -248,7 +248,10 @@ Code: `event.py`. Each device gets two event entities, only when the push is on.
 - **Alarm** fires for each `alarm` message with the attributes `alarm_type` (the code of
   `AlarmType` of the app), `channel` and `message`. The event type is the name of the code in
   `ALARM_EVENTS` (`motion`, `door_open`, `lock_open`, …), or `other` for a code which is not listed.
-  The event types are a public API like the call states: add names, do not rename them.
+  **The event type names stay as they are** (maintainer's decision). They are a public API like
+  the call states: adding a name later is safe, renaming one breaks automations.
+- **Ring and alarm stay `event` entities**, they are not fired as events on the Home Assistant
+  bus (maintainer's decision).
 
 ## ISAPI through the cloud
 
@@ -404,13 +407,21 @@ device answered, why a state changed. Until a tester's log confirms a change, it
 
 ## Releases
 
-1. **Library first.** Push a tag `X.Y.Z` (no `v` prefix). The Release workflow builds the package
+Betas and stable releases follow the same order.
+
+1. **Check the library before tagging**, not only with pytest: run `make check` (isort, black,
+   mypy, and pylint with `fail-under=10`). The CI on `main` failed on formatting after the 3.5.0
+   tag, because only the tests had been run.
+2. **Library first.** Push a tag `X.Y.Z` (no `v` prefix). The Release workflow builds the package
    with the version taken from the tag and publishes it to PyPI. Then create the GitHub release,
-   a pre-release for a beta.
-2. **Then the integration**, pinned to exactly that version: set `version` and
+   a pre-release for a beta. The workflow does not create it.
+3. **Merge `origin/main` into the release branch of the integration first.** `main` can have
+   commits which the beta branch misses (3.4.2 was released from `main` during the 3.5.0 betas).
+4. **Then the integration**, pinned to exactly that library version: set `version` and
    `hikconnect==X.Y.Z` in `manifest.json` in one commit ("Bump version to X, require hikconnect
    X"), tag it and create the GitHub release, a pre-release for a beta.
 
-Branches: `feat/push` holds the 3.5.0 betas in both repositories, `main` is the stable 3.4.x.
+Branches: `main` is the stable line. Betas live on a release branch until the stable release
+(`feat/push` held the 3.5.0 betas in both repositories).
 
 [`hikconnect` library]: https://github.com/tomasbedrich/hikconnect
