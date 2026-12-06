@@ -10,7 +10,7 @@ A Home Assistant integration to communicate with Hikvision smart doorbells and N
 
 - Still image and live video of each camera channel via `camera` entities.
 - Unlock a lock connected to Hikvision outdoor station.
-- Report call status of an indoor station (idle, ringing, call in progress) + call source (number of building, floor, etc.).
+- Report call status of an indoor station (idle, ringing, call in progress, answered on another device) + call source (number of building, floor, etc.).
 - Rings and alarms (motion, door open, ...) instantly as `event` entities, from the push messages of the cloud (experimental).
 - Answer, cancel, or hang up a call on an indoor station via `button` entities.
 - Arm, arm-silently, or disarm NVR alarm areas (camera groups) via `alarm_control_panel` entities.

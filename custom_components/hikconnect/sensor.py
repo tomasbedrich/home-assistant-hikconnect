@@ -17,18 +17,20 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
     DataUpdateCoordinator,
 )
 from .const import DOMAIN
-from .push import SIGNAL_PUSH
+from .push import SIGNAL_ANSWERED, SIGNAL_PUSH
 
 _LOGGER = logging.getLogger(__name__)
 
 SCAN_INTERVAL = timedelta(seconds=3)  # TODO make it configurable via UI?
 SCAN_INTERVAL_TIMEOUT = timedelta(seconds=2.8)
 RAISE_ON_ERRORS = False  # TODO make it configurable via UI?
+ANSWERED_ELSEWHERE_TIME = 1  # seconds before a call answered on another device shows idle
 
 
 def _patch_hikconnect_logger():
@@ -74,17 +76,46 @@ class CallStatusSensor(SensorEntity):
         self._device_info = device_info
         self._push = push
         self._pushed = False
+        self._answered = False
+        self._unsub_idle = None
         self._attr_available = False
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_PUSH, self._on_push))
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_ANSWERED, self._on_answered))
+        self.async_on_remove(self._cancel_idle)
+
+    @callback
+    def _on_answered(self, serial: str, answered: bool) -> None:
+        if serial == self._device_info["serial"]:
+            self._answered = answered
+
+    @callback
+    def _cancel_idle(self) -> None:
+        if self._unsub_idle:
+            self._unsub_idle()
+            self._unsub_idle = None
+
+    @callback
+    def _idle(self, _now) -> None:
+        self._unsub_idle = None
+        self._attr_native_value = "idle"
+        self.async_write_ha_state()
 
     @callback
     def _on_push(self, event: dict) -> None:
         if event["type"] != "call" or event["serial"] != self._device_info["serial"]:
             return
         _LOGGER.debug("Call status of '%s' from push: %s", mask_serial(event["serial"]), event["status"])
-        self._attr_native_value = event["status"]
+        self._cancel_idle()
+        status = event["status"]
+        if status in ("ringing", "idle"):
+            self._answered = False
+        elif status == "call in progress" and not self._answered:
+            # like RingLivePlayFragment, another device took the call, it ends here
+            status = "answered on another device"
+            self._unsub_idle = async_call_later(self.hass, ANSWERED_ELSEWHERE_TIME, self._idle)
+        self._attr_native_value = status
         self._attr_available = True
         self.async_write_ha_state()
         # like doPreVideoIntercom of the app, the caller info is read on a ring only
@@ -152,6 +183,8 @@ class CallStatusSensor(SensorEntity):
             return "mdi:phone-ring"
         elif self.native_value == "call in progress":
             return "mdi:phone-in-talk"
+        elif self.native_value == "answered on another device":
+            return "mdi:phone-forward"
         else:
             return "mdi:phone-alert"
 

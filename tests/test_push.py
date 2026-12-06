@@ -139,6 +139,27 @@ async def test_polling_without_push(hass: HomeAssistant):
     assert api.get_call_status.await_count > polls
 
 
+async def test_answered_on_another_device(hass: HomeAssistant):
+    api = _api()
+    api.answer_call = AsyncMock()
+    await _setup(hass, api)
+    _send(api, "3,3,2026-01-01 10:00:00,D1,1")
+    _send(api, "3,21,2026-01-01 10:00:05,D1,1")
+    await hass.async_block_till_done()
+    assert hass.states.get(CALL).state == "answered on another device"
+    await _tick(hass, 2)
+    assert hass.states.get(CALL).state == "idle"
+
+    _send(api, "3,3,2026-01-01 10:01:00,D1,1")
+    await hass.async_block_till_done()
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.doorbell_answer_call"}, blocking=True
+    )
+    _send(api, "3,21,2026-01-01 10:01:05,D1,1")
+    await _tick(hass, 2)
+    assert hass.states.get(CALL).state == "call in progress"
+
+
 async def test_ring_after_missed_end(hass: HomeAssistant, monkeypatch):
     api = _api()
     await _setup(hass, api)

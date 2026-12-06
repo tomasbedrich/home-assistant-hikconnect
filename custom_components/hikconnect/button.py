@@ -6,10 +6,12 @@ from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
 from .coordinator import RelayCoordinator, add_when_available
+from .push import SIGNAL_ANSWERED
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -58,9 +60,12 @@ class AnswerCallButton(ButtonEntity):
         self._device_info = device_info
 
     async def async_press(self) -> None:
+        # before the call, the push of the answer can come before its response
+        async_dispatcher_send(self.hass, SIGNAL_ANSWERED, self._device_info["serial"], True)
         try:
             await self._api.answer_call(self._device_info["serial"], **_call_target(self._device_info))
         except CallError as exc:
+            async_dispatcher_send(self.hass, SIGNAL_ANSWERED, self._device_info["serial"], False)
             raise HomeAssistantError(f"{self.name} failed: {exc}") from exc
 
     @property
