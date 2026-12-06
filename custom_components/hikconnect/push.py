@@ -17,8 +17,6 @@ _LOGGER = logging.getLogger(__name__)
 
 # dispatcher signal with the parsed message, see hikconnect.push.parse_message
 SIGNAL_PUSH = f"{DOMAIN}_push"
-# serial and whether Home Assistant answers its call, like the answered flag of RingLivePlayFragment
-SIGNAL_ANSWERED = f"{DOMAIN}_answered"
 # serial of a device whose call Home Assistant ended, the app closes its ring page too
 SIGNAL_CALL_ENDED = f"{DOMAIN}_call_ended"
 

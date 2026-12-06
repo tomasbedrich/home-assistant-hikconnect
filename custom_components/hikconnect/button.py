@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
 from .coordinator import RelayCoordinator, add_when_available
-from .push import SIGNAL_ANSWERED, SIGNAL_CALL_ENDED
+from .push import SIGNAL_CALL_ENDED
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,17 +49,6 @@ def call_target(device_info: dict) -> dict:
     return {"isapi": device_info.get("isapi", False), "channel_number": cameras[0]["channel_number"]}
 
 
-async def answer_call(hass: HomeAssistant, api: HikConnect, device_info: dict) -> None:
-    serial = device_info["serial"]
-    # before the call, the push of the answer can come before its response
-    async_dispatcher_send(hass, SIGNAL_ANSWERED, serial, True)
-    try:
-        await api.answer_call(serial, **call_target(device_info))
-    except BaseException:
-        async_dispatcher_send(hass, SIGNAL_ANSWERED, serial, False)
-        raise
-
-
 async def end_call(hass: HomeAssistant, api: HikConnect, device_info: dict, hangup: bool) -> None:
     """Hang up or reject, no push ends a call this client ended."""
     operation = api.hangup_call if hangup else api.cancel_call
@@ -79,7 +68,7 @@ class AnswerCallButton(ButtonEntity):
 
     async def async_press(self) -> None:
         try:
-            await answer_call(self.hass, self._api, self._device_info)
+            await self._api.answer_call(self._device_info["serial"], **call_target(self._device_info))
         except CallError as exc:
             raise HomeAssistantError(f"{self.name} failed: {exc}") from exc
 

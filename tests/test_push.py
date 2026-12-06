@@ -1,7 +1,6 @@
 from datetime import timedelta
 from unittest.mock import AsyncMock
 
-import pytest
 from hikconnect.exceptions import HikConnectError
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
@@ -140,45 +139,34 @@ async def _press(hass, button):
     )
 
 
-async def test_answered_on_another_device(hass: HomeAssistant):
+async def test_answered_call_is_polled_until_its_end(hass: HomeAssistant):
     api = _api()
-    api.answer_call, api.hangup_call = AsyncMock(), AsyncMock()
+    api.hangup_call = AsyncMock()
     await _setup(hass, api)
     _send(api, "3,3,2026-01-01 10:00:00,D1,1")
     _send(api, "3,21,2026-01-01 10:00:05,D1,1")
     await hass.async_block_till_done()
-    assert hass.states.get(CALL).state == "answered on another device"
-    await _tick(hass, 2)
-    assert hass.states.get(CALL).state == "idle"
+    assert hass.states.get(CALL).state == "call in progress"
 
-    # a failed answer of Home Assistant, another device answers then
+    # no push ends an answered call; a device can still report the ring, issue #86
+    api.get_call_status.return_value = {"status": "ringing", "info": {}}
+    polls = api.get_call_status.await_count
+    await _tick(hass, 4)
+    assert api.get_call_status.await_count > polls
+    assert hass.states.get(CALL).state == "call in progress"
+    api.get_call_status.return_value = {"status": "idle", "info": {}}
+    await _tick(hass, 4)
+    assert hass.states.get(CALL).state == "idle"
+    polls = api.get_call_status.await_count
+    await _tick(hass, 10)
+    assert api.get_call_status.await_count == polls, "back to the push only"
+
+    # a call Home Assistant hangs up is idle at once
+    api.get_call_status.return_value = {"status": "ringing", "info": {"building_number": 1}}
     _send(api, "3,3,2026-01-01 10:01:00,D1,1")
-    await hass.async_block_till_done()
-    api.answer_call.side_effect = TimeoutError()
-    with pytest.raises(TimeoutError):
-        await _press(hass, "answer")
     _send(api, "3,21,2026-01-01 10:01:05,D1,1")
     await hass.async_block_till_done()
-    assert hass.states.get(CALL).state == "answered on another device"
-    await _tick(hass, 2)
-
-
-async def test_answered_by_home_assistant(hass: HomeAssistant):
-    api = _api()
-    api.answer_call, api.hangup_call = AsyncMock(), AsyncMock()
-    await _setup(hass, api)
-    api.get_call_status.return_value = {"status": "ringing", "info": {"building_number": 1}}
-    _send(api, "14,2026-01-01 10:00:00,D1,1,5,abc,1,")
-    await hass.async_block_till_done()
-    await _press(hass, "answer")
-    # the same ring in another message does not forget the answer
-    _send(api, "3,3,2026-01-01 10:00:00,D1,1")
-    _send(api, "3,21,2026-01-01 10:00:05,D1,1")
-    await _tick(hass, 2)
-    assert hass.states.get(CALL).state == "call in progress"
     assert hass.states.get(CALL).attributes["building_number"] == 1
-
-    # no push ends a call Home Assistant hangs up
     await _press(hass, "hangup")
     assert hass.states.get(CALL).state == "idle"
     assert "building_number" not in hass.states.get(CALL).attributes

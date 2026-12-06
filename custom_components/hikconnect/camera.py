@@ -17,7 +17,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import g711
-from .button import answer_call, call_target, end_call
+from .button import call_target, end_call
 from .const import DOMAIN
 from .rtsp import RtspServer, parameter_sets
 
@@ -360,7 +360,7 @@ class HikConnectCamera(Camera):
             return
         _LOGGER.debug("%s is ringing, answering and hanging up before the talk", self.name)
         start = time.monotonic()
-        await answer_call(self.hass, self._api, self._device_info)
+        await self._api.answer_call(self._device_info["serial"], **call_target(self._device_info))
         await self._wait_for_call_status("call in progress")
         answered = time.monotonic()
         await end_call(self.hass, self._api, self._device_info, hangup=True)
