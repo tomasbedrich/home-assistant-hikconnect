@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
 from .coordinator import RelayCoordinator, add_when_available
-from .push import SIGNAL_ANSWERED
+from .push import SIGNAL_ANSWERED, SIGNAL_CALL_ENDED
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,6 +49,17 @@ def _call_target(device_info: dict) -> dict:
     return {"isapi": device_info.get("isapi", False), "channel_number": cameras[0]["channel_number"]}
 
 
+async def _answer_call(hass: HomeAssistant, api: HikConnect, device_info: dict) -> None:
+    serial = device_info["serial"]
+    # before the call, the push of the answer can come before its response
+    async_dispatcher_send(hass, SIGNAL_ANSWERED, serial, True)
+    try:
+        await api.answer_call(serial, **_call_target(device_info))
+    except BaseException:
+        async_dispatcher_send(hass, SIGNAL_ANSWERED, serial, False)
+        raise
+
+
 class AnswerCallButton(ButtonEntity):
     """
     Represents a answer call operation of an indoor station.
@@ -60,12 +71,9 @@ class AnswerCallButton(ButtonEntity):
         self._device_info = device_info
 
     async def async_press(self) -> None:
-        # before the call, the push of the answer can come before its response
-        async_dispatcher_send(self.hass, SIGNAL_ANSWERED, self._device_info["serial"], True)
         try:
-            await self._api.answer_call(self._device_info["serial"], **_call_target(self._device_info))
+            await _answer_call(self.hass, self._api, self._device_info)
         except CallError as exc:
-            async_dispatcher_send(self.hass, SIGNAL_ANSWERED, self._device_info["serial"], False)
             raise HomeAssistantError(f"{self.name} failed: {exc}") from exc
 
     @property
@@ -103,6 +111,7 @@ class CancelCallButton(ButtonEntity):
             await self._api.cancel_call(self._device_info["serial"], **_call_target(self._device_info))
         except CallError as exc:
             raise HomeAssistantError(f"{self.name} failed: {exc}") from exc
+        async_dispatcher_send(self.hass, SIGNAL_CALL_ENDED, self._device_info["serial"])
 
     @property
     def name(self):
@@ -139,6 +148,7 @@ class HangupCallButton(ButtonEntity):
             await self._api.hangup_call(self._device_info["serial"], **_call_target(self._device_info))
         except CallError as exc:
             raise HomeAssistantError(f"{self.name} failed: {exc}") from exc
+        async_dispatcher_send(self.hass, SIGNAL_CALL_ENDED, self._device_info["serial"])
 
     @property
     def name(self):

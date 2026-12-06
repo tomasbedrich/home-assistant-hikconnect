@@ -23,7 +23,7 @@ from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
 )
 from .const import DOMAIN
-from .push import SIGNAL_ANSWERED, SIGNAL_PUSH
+from .push import SIGNAL_ANSWERED, SIGNAL_CALL_ENDED, SIGNAL_PUSH
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -83,6 +83,7 @@ class CallStatusSensor(SensorEntity):
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_PUSH, self._on_push))
         self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_ANSWERED, self._on_answered))
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_CALL_ENDED, self._on_call_ended))
         self.async_on_remove(self._cancel_idle)
 
     @callback
@@ -97,9 +98,17 @@ class CallStatusSensor(SensorEntity):
             self._unsub_idle = None
 
     @callback
-    def _idle(self, _now) -> None:
-        self._unsub_idle = None
+    def _on_call_ended(self, serial: str) -> None:
+        # no push ends a call this client ended; a poll would see it
+        if serial == self._device_info["serial"] and self._pushed:
+            self._idle()
+
+    @callback
+    def _idle(self, _now=None) -> None:
+        self._cancel_idle()
+        self._answered = False
         self._attr_native_value = "idle"
+        self._attr_extra_state_attributes = {}
         self.async_write_ha_state()
 
     @callback
@@ -107,23 +116,30 @@ class CallStatusSensor(SensorEntity):
         if event["type"] != "call" or event["serial"] != self._device_info["serial"]:
             return
         _LOGGER.debug("Call status of '%s' from push: %s", mask_serial(event["serial"]), event["status"])
-        self._cancel_idle()
+        self._pushed = True  # a push for the device, no poll is needed any more
+        self._attr_available = True
         status = event["status"]
-        if status in ("ringing", "idle"):
-            self._answered = False
+        if status == "idle":
+            self._idle()
+            return
+        self._cancel_idle()
+        if status == "ringing":
+            # one ring can come in more messages, also after the answer of Home Assistant
+            if self.native_value != "ringing":
+                self._answered = False
         elif status == "call in progress" and not self._answered:
             # like RingLivePlayFragment, another device took the call, it ends here
             status = "answered on another device"
             self._unsub_idle = async_call_later(self.hass, ANSWERED_ELSEWHERE_TIME, self._idle)
         self._attr_native_value = status
-        self._attr_available = True
         self.async_write_ha_state()
-        # like doPreVideoIntercom of the app, the caller info is read on a ring only
-        if event["status"] == "ringing":
+        # like RingLivePlayActivity of the app, the caller info is read once per ring
+        if status == "ringing":
             self.hass.async_create_task(self._read_caller_info())
 
     async def _read_caller_info(self) -> None:
-        if res := await self._get_call_status():
+        res = await self._get_call_status()
+        if res and self.native_value != "idle":  # the call can end meanwhile
             self._attr_extra_state_attributes = res["info"]
             self.async_write_ha_state()
 
@@ -131,6 +147,8 @@ class CallStatusSensor(SensorEntity):
         if self._pushed:
             return  # polling is only a fallback until the push connects
         res = await self._get_call_status()
+        if self._pushed:
+            return  # a push came during the poll, it is newer
         if res:
             self._attr_native_value = res["status"]
             self._attr_extra_state_attributes = res["info"]

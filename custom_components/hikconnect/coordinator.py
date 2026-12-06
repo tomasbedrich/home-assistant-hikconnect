@@ -4,7 +4,7 @@ from typing import Callable
 
 import aiohttp
 from hikconnect.api import HikConnect
-from hikconnect.push import mask_serial
+from hikconnect.push import mask_serial, redact_error
 from hikconnect.exceptions import HikConnectError
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -56,8 +56,8 @@ class IndoorStationCoordinator(DataUpdateCoordinator):
             return await self._fetch()
         except API_ERRORS as exc:
             # UpdateFailed is logged only for the first time
-            _LOGGER.debug("Update of %s failed: %r", self.name, exc)
-            raise UpdateFailed(repr(exc)) from exc
+            _LOGGER.debug("Update of %s failed: %s", self.name, redact_error(exc))
+            raise UpdateFailed(redact_error(exc)) from exc
 
     async def _fetch(self):
         raise NotImplementedError()

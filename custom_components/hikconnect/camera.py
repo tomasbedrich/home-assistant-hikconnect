@@ -6,7 +6,7 @@ import time
 
 import aiohttp
 from hikconnect.api import HikConnect
-from hikconnect.push import mask_serial
+from hikconnect.push import mask_serial, redact_error
 from hikconnect.exceptions import HikConnectError
 from homeassistant.components.camera import Camera, CameraEntityFeature
 from homeassistant.config_entries import ConfigEntry
@@ -14,11 +14,13 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import g711
-from .button import _call_target
+from .button import _answer_call, _call_target
 from .const import DOMAIN
+from .push import SIGNAL_CALL_ENDED
 from .rtsp import RtspServer, parameter_sets
 
 try:
@@ -247,7 +249,7 @@ class HikConnectCamera(Camera):
                     )
                 self._send(frame)
         except (HikConnectError, aiohttp.ClientError) as exc:
-            _LOGGER.warning("Live stream of %s failed: %s", self.name, exc)
+            _LOGGER.warning("Live stream of %s failed: %s", self.name, redact_error(exc))
         finally:
             _LOGGER.debug("Live stream of %s ended after %d frames", self.name, count)
         self._send(None)
@@ -330,7 +332,7 @@ class HikConnectCamera(Camera):
                         if len(buffer) >= TALK_CHUNK and queue.empty():
                             await asyncio.sleep(TALK_CHUNK_TIME)
         except (HikConnectError, aiohttp.ClientError, OSError, TimeoutError) as exc:
-            _LOGGER.warning("Talk to %s failed: %s", self.name, str(exc) or repr(exc))
+            _LOGGER.warning("Talk to %s failed: %s", self.name, redact_error(exc))
         finally:
             if device_audio:
                 device_audio.cancel()
@@ -355,16 +357,17 @@ class HikConnectCamera(Camera):
         try:
             status = (await self._call_status())["status"]
         except (HikConnectError, aiohttp.ClientError, TimeoutError) as exc:
-            _LOGGER.debug("Call status of %s unknown, talking anyway: %r", self.name, exc)
+            _LOGGER.debug("Call status of %s unknown, talking anyway: %s", self.name, redact_error(exc))
             return
         if status != "ringing":
             return
         _LOGGER.debug("%s is ringing, answering and hanging up before the talk", self.name)
         start = time.monotonic()
-        await self._api.answer_call(serial, **_call_target(self._device_info))
+        await _answer_call(self.hass, self._api, self._device_info)
         await self._wait_for_call_status("call in progress")
         answered = time.monotonic()
         await self._api.hangup_call(serial, **_call_target(self._device_info))
+        async_dispatcher_send(self.hass, SIGNAL_CALL_ENDED, serial)
         await self._wait_for_call_status("idle")
         _LOGGER.debug(
             "%s answered in %.1f s, idle %.1f s after hanging up",

@@ -1,6 +1,7 @@
 import logging
 
 from hikconnect.api import HikConnect
+from hikconnect.push import redact_error
 from homeassistant.components.lock import LockEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -96,7 +97,7 @@ class Lock(CoordinatorEntity, LockEntity):
             # command while still assuming everything is fine below - don't report a
             # successful unlock, and don't start the fake "door latch" countdown, unless
             # the API call actually confirmed the command was accepted by the device.
-            raise HomeAssistantError(f"Failed to unlock {self.name}: {exc}") from exc
+            raise HomeAssistantError(f"Failed to unlock {self.name}: {redact_error(exc)}") from exc
 
         async def _lock_later(_now):
             await self.async_lock()

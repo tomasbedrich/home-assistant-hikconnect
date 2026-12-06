@@ -5,7 +5,7 @@ from datetime import timedelta
 
 import aiohttp
 from hikconnect.api import HikConnect
-from hikconnect.push import mask_serial
+from hikconnect.push import mask_serial, redact_error
 from hikconnect.exceptions import HikConnectError, LoginError
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
@@ -105,7 +105,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
                 except Exception as exc:  # noqa: BLE001
                     _LOGGER.debug(
                         "Could not fetch areas for device '%s' (device may not support them): %s",
-                        mask_serial(device_info["serial"]), exc
+                        mask_serial(device_info["serial"]), redact_error(exc)
                     )
                     areas = []
                 device_info["areas"] = areas
@@ -121,7 +121,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
 
             return devices
         except (HikConnectError, aiohttp.ClientError) as e:
-            raise UpdateFailed(e) from e
+            raise UpdateFailed(redact_error(e)) from e
 
     # Refreshing device info can be relativelly infrequent, but...
     # BEWARE: Multiple people reported that they needed to restart the
