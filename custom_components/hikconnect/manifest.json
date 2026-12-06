@@ -21,7 +21,7 @@
 		"hikconnect"
 	],
 	"requirements": [
-		"hikconnect==3.5.0b7"
+		"hikconnect==3.5.0b8"
 	],
-	"version": "3.5.0b7"
+	"version": "3.5.0b8"
 }
