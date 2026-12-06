@@ -105,6 +105,10 @@ file is downloaded. It contains no passwords or stream tokens, but please check 
 
 Feature requests and discussion go to the [issue tracker].
 
+## Development
+
+How the integration works inside (call status by polling and push, push messages, ISAPI, log redaction, testing, releases) is described in [docs/architecture.md](docs/architecture.md).
+
 ## Links
 
 - [`hikconnect` Python library]
