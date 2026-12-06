@@ -22,11 +22,6 @@ JPEG = b"\xff\xd8jpeg"
 Frame = namedtuple("Frame", "codec pts data keyframe")
 
 
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    yield
-
-
 def _h264_frames(count=50, fps=25):
     """Encode a moving gradient as Annex-B H.264 access units."""
     ctx = av.CodecContext.create("libx264", "w")

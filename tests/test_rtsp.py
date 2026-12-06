@@ -19,11 +19,6 @@ from test_camera import _api, _setup
 REQUIRE = "Require: www.onvif.org/ver20/backchannel"
 
 
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    yield
-
-
 class _Client:
     """Bare RTSP client over TCP, like go2rtc's."""
 

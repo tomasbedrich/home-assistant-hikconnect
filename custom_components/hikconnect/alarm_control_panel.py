@@ -20,7 +20,7 @@ Mode mapping
 import logging
 
 from hikconnect.api import HikConnect
-from hikconnect.push import mask_serial
+from hikconnect.redact import mask_serial
 from homeassistant.components.alarm_control_panel import (
     AlarmControlPanelEntity,
     AlarmControlPanelEntityFeature,

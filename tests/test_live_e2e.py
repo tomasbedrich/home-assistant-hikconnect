@@ -33,11 +33,6 @@ WIDTH, HEIGHT = 320, 240
 DECODE_FRAMES = 60  # more than FRAMES, so the upstream loop is crossed
 
 
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    yield
-
-
 def _level(index):
     return 16 + 4 * index
 

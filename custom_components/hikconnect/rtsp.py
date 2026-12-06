@@ -19,7 +19,7 @@ import struct
 import time
 from urllib.parse import parse_qs, urlsplit
 
-from hikconnect.push import mask_serial
+from hikconnect.redact import mask_serial
 
 _LOGGER = logging.getLogger(__name__)
 

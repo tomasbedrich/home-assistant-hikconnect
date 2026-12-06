@@ -5,7 +5,7 @@ from datetime import timedelta
 
 import aiohttp
 from hikconnect.api import HikConnect
-from hikconnect.push import mask_serial
+from hikconnect.redact import mask_serial
 from hikconnect.exceptions import HikConnectError
 from homeassistant.components.sensor import (
     SensorEntity,
@@ -22,6 +22,7 @@ from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
     DataUpdateCoordinator,
 )
+from .button import call_target
 from .const import DOMAIN
 from .push import SIGNAL_ANSWERED, SIGNAL_CALL_ENDED, SIGNAL_PUSH
 
@@ -29,7 +30,6 @@ _LOGGER = logging.getLogger(__name__)
 
 SCAN_INTERVAL = timedelta(seconds=3)  # TODO make it configurable via UI?
 SCAN_INTERVAL_TIMEOUT = timedelta(seconds=2.8)
-RAISE_ON_ERRORS = False  # TODO make it configurable via UI?
 ANSWERED_ELSEWHERE_TIME = 1  # seconds before a call answered on another device shows idle
 
 
@@ -159,7 +159,7 @@ class CallStatusSensor(SensorEntity):
 
     async def _get_call_status(self) -> dict | None:
         get_call_status_coro = self._api.get_call_status(
-            self._device_info["serial"], isapi=self._device_info.get("isapi", False)
+            self._device_info["serial"], **call_target(self._device_info)
         )
         try:
             return await asyncio.wait_for(get_call_status_coro, SCAN_INTERVAL_TIMEOUT.seconds)
@@ -170,11 +170,7 @@ class CallStatusSensor(SensorEntity):
             KeyError,
             json.decoder.JSONDecodeError,
         ):
-            if RAISE_ON_ERRORS:
-                _LOGGER.exception("Update of call status failed")
-                raise
-            # don't raise by default because hikconnect API errors are
-            # so frequent, that they can spam logs A LOT
+            # hikconnect API errors are so frequent, that they can spam logs A LOT
             return None
 
     @property
@@ -194,7 +190,6 @@ class CallStatusSensor(SensorEntity):
 
     @property
     def icon(self):
-        # TODO fix duplication of constants?
         if self.native_value == "idle":
             return "mdi:phone-hangup"
         elif self.native_value == "ringing":

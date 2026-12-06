@@ -119,7 +119,6 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def _async_create_entry(self):
         unique_id = self._user_input["username"]
-        _LOGGER.info("Adding Hik-Connect config entry with unique_id=%s", unique_id)
         await self.async_set_unique_id(unique_id)
         self._abort_if_unique_id_configured()
         return self.async_create_entry(title=unique_id, data=self._user_input)

@@ -6,7 +6,7 @@ import time
 
 import aiohttp
 from hikconnect.api import HikConnect
-from hikconnect.push import mask_serial, redact_error
+from hikconnect.redact import mask_serial, redact_error
 from hikconnect.exceptions import HikConnectError
 from homeassistant.components.camera import Camera, CameraEntityFeature
 from homeassistant.config_entries import ConfigEntry
@@ -14,13 +14,11 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import g711
-from .button import _answer_call, _call_target
+from .button import answer_call, call_target, end_call
 from .const import DOMAIN
-from .push import SIGNAL_CALL_ENDED
 from .rtsp import RtspServer, parameter_sets
 
 try:
@@ -353,7 +351,6 @@ class HikConnectCamera(Camera):
 
     async def _end_ringing(self) -> None:
         """Answer and hang up a ringing call, the door station accepts a talk only when idle."""
-        serial = self._device_info["serial"]
         try:
             status = (await self._call_status())["status"]
         except (HikConnectError, aiohttp.ClientError, TimeoutError) as exc:
@@ -363,11 +360,10 @@ class HikConnectCamera(Camera):
             return
         _LOGGER.debug("%s is ringing, answering and hanging up before the talk", self.name)
         start = time.monotonic()
-        await _answer_call(self.hass, self._api, self._device_info)
+        await answer_call(self.hass, self._api, self._device_info)
         await self._wait_for_call_status("call in progress")
         answered = time.monotonic()
-        await self._api.hangup_call(serial, **_call_target(self._device_info))
-        async_dispatcher_send(self.hass, SIGNAL_CALL_ENDED, serial)
+        await end_call(self.hass, self._api, self._device_info, hangup=True)
         await self._wait_for_call_status("idle")
         _LOGGER.debug(
             "%s answered in %.1f s, idle %.1f s after hanging up",
@@ -378,9 +374,7 @@ class HikConnectCamera(Camera):
 
     async def _call_status(self) -> dict:
         return await self._api.get_call_status(
-            self._device_info["serial"],
-            isapi=self._device_info.get("isapi", False),
-            channel_number=self._camera_info["channel_number"],
+            self._device_info["serial"], **call_target(self._device_info)
         )
 
     async def _wait_for_call_status(self, status: str) -> None:

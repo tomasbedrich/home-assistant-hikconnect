@@ -15,11 +15,6 @@ RING = "event.doorbell_ring"
 ALARM = "event.doorbell_alarm"
 
 
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    yield
-
-
 async def _tick(hass, seconds):
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=seconds))
     await hass.async_block_till_done(wait_background_tasks=True)

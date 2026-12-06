@@ -1,6 +1,5 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 from hikconnect.exceptions import CaptchaRequired, LoginError
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
@@ -9,11 +8,6 @@ from homeassistant.data_entry_flow import FlowResultType
 from custom_components.hikconnect.const import DOMAIN
 
 USER_INPUT = {"username": "u", "password": "p", "base_url": "https://api.hik-connect.com"}
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    yield
 
 
 def _api(*login_results):

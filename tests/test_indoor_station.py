@@ -17,11 +17,6 @@ BUTTON = "button.indoor_gate"
 SCENE = "select.indoor_scene"
 
 
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    yield
-
-
 class FakeStation:
     """Indoor station with a momentary and a permanent relay."""
 

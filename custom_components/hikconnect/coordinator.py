@@ -4,7 +4,7 @@ from typing import Callable
 
 import aiohttp
 from hikconnect.api import HikConnect
-from hikconnect.push import mask_serial, redact_error
+from hikconnect.redact import mask_serial, redact_error
 from hikconnect.exceptions import HikConnectError
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback

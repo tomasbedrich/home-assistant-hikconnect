@@ -1,7 +1,7 @@
 import logging
 
 from hikconnect.api import HikConnect
-from hikconnect.push import redact_error
+from hikconnect.redact import redact_error
 from homeassistant.components.lock import LockEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
