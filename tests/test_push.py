@@ -6,12 +6,15 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
+from custom_components.hikconnect.const import DOMAIN
+from homeassistant.helpers import entity_registry as er
 from test_camera import FakePush, _api, _setup
 from test_indoor_station import FakeStation
 
 CALL = "sensor.doorbell_call_status"
 RING = "event.doorbell_ring"
 ALARM = "event.doorbell_alarm"
+PUSH = "binary_sensor.doorbell_push"
 
 
 async def _tick(hass, seconds):
@@ -29,61 +32,98 @@ async def test_call_status_from_push(hass: HomeAssistant):
     assert hass.states.get(CALL).state == "idle"
 
     api.get_call_status.return_value = {"status": "ringing", "info": {"building_number": 1}}
-    polls = api.get_call_status.await_count
     _send(api, "3,3,2026-01-01 10:00:00,D1,1")
     await hass.async_block_till_done()
     assert hass.states.get(CALL).state == "ringing"
-    assert hass.states.get(CALL).attributes["building_number"] == 1
-    assert api.get_call_status.await_count == polls + 1, "one caller info read on a ring"
     assert hass.states.get(RING).attributes["event_type"] == "ring"
+    assert hass.states.get(RING).attributes["channel"] == 1
     ring_time = hass.states.get(RING).state
     # the same ring in another message
     _send(api, "14,2026-01-01 10:00:00,D1,1,5,abc,1,")
     await hass.async_block_till_done()
     assert hass.states.get(RING).state == ring_time
+    # a ringing device is polled, for the caller info
+    await _tick(hass, 4)
+    assert hass.states.get(CALL).attributes["building_number"] == 1
 
     # the device still reports the ring after the end of the call, issue #86
     polls = api.get_call_status.await_count
     _send(api, "3,20,2026-01-01 10:00:30,D1,1")
     await _tick(hass, 10)
     assert hass.states.get(CALL).state == "idle"
-    assert api.get_call_status.await_count == polls, "no read on the end of a call"
+    assert api.get_call_status.await_count == polls, "an idle device with a confirmed push is not polled"
 
 
-async def test_polling_until_push_connects(hass: HomeAssistant):
+async def test_polling_until_a_call_push(hass: HomeAssistant):
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "binary_sensor", DOMAIN, "hikconnect-DS-KV-1-push", suggested_object_id="doorbell_push"
+    )
     api = _api()
     pushes = []
 
-    def unconnected_push(*args):
-        push = FakePush(*args)
-        push.connected.clear()
-        pushes.append(push)
-        return push
+    def remembered_push(*args):
+        pushes.append(FakePush(*args))
+        return pushes[-1]
 
-    api.push.side_effect = unconnected_push
+    api.push.side_effect = remembered_push
     await _setup(hass, api)
-    polls = api.get_call_status.await_count
-    await _tick(hass, 4)
-    assert api.get_call_status.await_count > polls
-
-    pushes[0].connected.set()
-    status = api.get_call_status.return_value
-    api.get_call_status.side_effect = HikConnectError("timeout")
+    # a connected push does not prove that the calls of the device are pushed (issue #90)
     polls = api.get_call_status.await_count
     await _tick(hass, 4)
     await _tick(hass, 8)
-    # a failed poll does not end the polling yet
     assert api.get_call_status.await_count >= polls + 2
-    api.get_call_status.side_effect = None
-    api.get_call_status.return_value = status
-    await _tick(hass, 4)
+    assert hass.states.get(PUSH).state == "off"
+
+    _send(api, "3,20,2026-01-01 10:00:30,D1,1")
+    await hass.async_block_till_done()
+    assert hass.states.get(PUSH).state == "on"
     polls = api.get_call_status.await_count
-    await _tick(hass, 10)
+    await _tick(hass, 12)
+    await _tick(hass, 16)
     assert api.get_call_status.await_count == polls
-    # no switching back to polling
+
+    # polling again while the push is disconnected
     pushes[0].connected.clear()
-    await _tick(hass, 10)
+    await _tick(hass, 20)
+    await _tick(hass, 24)
+    assert api.get_call_status.await_count > polls
+    assert hass.states.get(PUSH).state == "off"
+    pushes[0].connected.set()
+    await _tick(hass, 28)
+    polls = api.get_call_status.await_count
+    await _tick(hass, 32)
     assert api.get_call_status.await_count == polls
+    assert hass.states.get(PUSH).state == "on"
+
+
+async def test_ring_from_poll(hass: HomeAssistant):
+    api = _api()
+    await _setup(hass, api)
+    assert hass.states.get(RING).state == "unknown"
+    api.get_call_status.return_value = {"status": "ringing", "info": {}}
+    await _tick(hass, 4)
+    assert hass.states.get(CALL).state == "ringing"
+    first = hass.states.get(RING).state
+    assert hass.states.get(RING).attributes["channel"] == 1
+    await _tick(hass, 8)
+    assert hass.states.get(RING).state == first, "one ring fires once"
+    api.get_call_status.return_value = {"status": "idle", "info": {}}
+    await _tick(hass, 12)
+    api.get_call_status.return_value = {"status": "ringing", "info": {}}
+    await _tick(hass, 16)
+    assert hass.states.get(RING).state != first
+
+
+async def test_lost_end_of_a_pushed_ring(hass: HomeAssistant):
+    api = _api()
+    await _setup(hass, api)
+    _send(api, "3,3,2026-01-01 10:00:00,D1,1")
+    await hass.async_block_till_done()
+    assert hass.states.get(CALL).state == "ringing"
+    # no hang-up push came, the poll ends the ring
+    await _tick(hass, 4)
+    assert hass.states.get(CALL).state == "idle"
 
 
 async def test_alarm_event(hass: HomeAssistant):
@@ -127,7 +167,9 @@ async def test_polling_without_push(hass: HomeAssistant):
     api = _api()
     await _setup(hass, api, use_push=False)
     api.push.assert_not_called()
-    assert hass.states.get(RING) is None
+    assert hass.states.get(RING) is not None, "a ring comes from the polled call status too"
+    assert hass.states.get(ALARM) is None
+    assert hass.states.get(PUSH) is None
     polls = api.get_call_status.await_count
     await _tick(hass, 4)
     assert api.get_call_status.await_count > polls
@@ -164,6 +206,7 @@ async def test_answered_call_is_polled_until_its_end(hass: HomeAssistant):
     # a call Home Assistant hangs up is idle at once
     api.get_call_status.return_value = {"status": "ringing", "info": {"building_number": 1}}
     _send(api, "3,3,2026-01-01 10:01:00,D1,1")
+    await _tick(hass, 14)
     _send(api, "3,21,2026-01-01 10:01:05,D1,1")
     await hass.async_block_till_done()
     assert hass.states.get(CALL).attributes["building_number"] == 1
@@ -182,21 +225,8 @@ async def test_push_during_poll(hass: HomeAssistant):
         return {"status": "idle", "info": {}}
 
     entity = hass.data["sensor"].get_entity(CALL)
-    entity._pushed = False
+    entity._push_seen = False
     api.get_call_status.side_effect = slow_idle
     await entity.async_update()
     assert entity.native_value == "ringing"
     await hass.async_block_till_done()
-
-
-async def test_ring_after_missed_end(hass: HomeAssistant, monkeypatch):
-    api = _api()
-    await _setup(hass, api)
-    _send(api, "3,3,2026-01-01 10:00:00,D1,1")
-    await hass.async_block_till_done()
-    first = hass.states.get(RING).state
-    # the end of the call never came, a ring a minute later is a new one
-    monkeypatch.setattr("custom_components.hikconnect.event.RING_TIMEOUT", -1)
-    _send(api, "3,3,2026-01-01 10:01:30,D1,1")
-    await hass.async_block_till_done()
-    assert hass.states.get(RING).state != first

@@ -11,7 +11,7 @@ A Home Assistant integration to communicate with Hikvision smart doorbells and N
 - Still image and live video of each camera channel via `camera` entities.
 - Unlock a lock connected to Hikvision outdoor station.
 - Report call status of an indoor station (idle, ringing, call in progress) + call source (number of building, floor, etc.).
-- Rings and alarms (motion, door open, ...) instantly as `event` entities, from the push messages of the cloud (experimental).
+- Rings and alarms (motion, door open, ...) instantly as `event` entities, from the push messages of the cloud (experimental). Rings work also by polling.
 - Answer, cancel, or hang up a call on an indoor station via `button` entities.
 - Arm, arm-silently, or disarm NVR alarm areas (camera groups) via `alarm_control_panel` entities.
 - Arm or disarm the alarm of an indoor station, change its scene and control its relays (experimental).
@@ -78,10 +78,10 @@ The integration also provides actions to create, update and delete areas. It is 
 
 Experimental. The integration connects to the push service of the Hik-Connect cloud like the mobile app does (the "LongLink", no Google services needed). Each device gets two `event` entities:
 
-- **Ring** fires when a call starts ringing. The call status sensor changes at the same moment. It is polled every 3 seconds only until the push connects, then it changes by push messages alone.
+- **Ring** fires when a call starts ringing, at the moment the call status sensor changes to `ringing`. It works also without push messages, from the polled call status. The call status is polled every 3 seconds until the first call push message of the device proves that its calls are pushed, then it is polled only during a call. The diagnostic binary sensor **push** (disabled by default) shows when the push is proven.
 - **Alarm** fires for each alarm notification of the app. The event type is e.g. `motion`, `door_open`, `lock_open` or `other`, the attributes are the alarm code of the app (`alarm_type`), the channel and the notification text.
 
-If rings are missed, turn off **Use push messages** to go back to polling the call status. The alarm, scene and relays of indoor stations are still polled, the cloud sends no push message about them.
+With **Use push messages** off, the call status is always polled and only the ring entity is created. The alarm, scene and relays of indoor stations are still polled, the cloud sends no push message about them.
 
 ## Indoor station alarm and relays
 

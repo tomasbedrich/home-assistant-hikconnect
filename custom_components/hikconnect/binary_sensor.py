@@ -5,7 +5,8 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import (
@@ -13,7 +14,7 @@ from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
 )
 
-from .const import DOMAIN
+from .const import DOMAIN, SIGNAL_PUSH_CONFIRMED
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -27,6 +28,8 @@ async def async_setup_entry(
     for device_info in coordinator.data:
         new_entities.append(ConnectivitySensor(coordinator, device_info["id"]))
         new_entities.append(UpdateAvailableSensor(coordinator, device_info["id"]))
+        if hass.data[DOMAIN]["push"]:
+            new_entities.append(PushConfirmedSensor(device_info))
     if new_entities:
         async_add_entities(new_entities)
 
@@ -92,3 +95,27 @@ class UpdateAvailableSensor(_CoordinatorBinarySensor):
     _field = "update_available"
     _suffix = "update-available"
     _name_suffix = "update available"
+
+
+class PushConfirmedSensor(BinarySensorEntity):
+    """On while a call push proved that the calls of the device are pushed, the call status is not polled."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _attr_should_poll = False
+    _attr_is_on = False
+
+    def __init__(self, device_info: dict):
+        self._serial = device_info["serial"]
+        self._attr_name = f"{device_info['name']} push"
+        self._attr_unique_id = "-".join((DOMAIN, device_info["id"], "push"))
+        self._attr_device_info = {"identifiers": {(DOMAIN, device_info["id"])}}
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_PUSH_CONFIRMED, self._on_confirmed))
+
+    @callback
+    def _on_confirmed(self, serial: str, confirmed: bool) -> None:
+        if serial == self._serial:
+            self._attr_is_on = confirmed
+            self.async_write_ha_state()

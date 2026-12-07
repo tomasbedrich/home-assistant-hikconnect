@@ -1,7 +1,6 @@
-"""Rings and alarms from push messages, see issue #86."""
+"""Rings from the call status, alarms from push messages, see issue #86."""
 
 import logging
-import time
 
 from homeassistant.components.event import EventDeviceClass, EventEntity
 from homeassistant.config_entries import ConfigEntry
@@ -9,13 +8,10 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
+from .const import DOMAIN, SIGNAL_RING
 from .push import SIGNAL_PUSH
 
 _LOGGER = logging.getLogger(__name__)
-
-# a ring message after this time is a new ring even if its end was missed
-RING_TIMEOUT = 60
 
 # common codes of AlarmType of the app, the rest is "other" with the code in `alarm_type`
 ALARM_EVENTS = {
@@ -51,15 +47,15 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     data = hass.data[DOMAIN]
-    if not data["push"]:
-        return
     entities: list[EventEntity] = []
     for device_info in data["coordinator"].data:
-        entities += [RingEvent(device_info), AlarmEvent(device_info)]
+        entities.append(RingEvent(device_info))
+        if data["push"]:
+            entities.append(AlarmEvent(device_info))
     async_add_entities(entities)
 
 
-class _PushEvent(EventEntity):
+class _DeviceEvent(EventEntity):
     _suffix = ""
 
     def __init__(self, device_info: dict):
@@ -68,51 +64,36 @@ class _PushEvent(EventEntity):
         self._attr_unique_id = "-".join((DOMAIN, device_info["id"], self._suffix))
         self._attr_device_info = {"identifiers": {(DOMAIN, device_info["id"])}}
 
-    async def async_added_to_hass(self) -> None:
-        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_PUSH, self._on_push))
 
-    @callback
-    def _on_push(self, event: dict) -> None:
-        if event.get("serial") == self._serial:
-            self._handle(event)
-
-    def _handle(self, event: dict) -> None:
-        raise NotImplementedError()
-
-
-class RingEvent(_PushEvent):
-    """A call from a door station starts ringing."""
+class RingEvent(_DeviceEvent):
+    """The call status sensor of the device became ringing, by a push or a poll."""
 
     _suffix = "ring"
     _attr_device_class = EventDeviceClass.DOORBELL
     _attr_event_types = ["ring"]
 
-    def __init__(self, device_info: dict):
-        super().__init__(device_info)
-        self._ringing_since: float | None = None
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_RING, self._on_ring))
 
-    def _handle(self, event: dict) -> None:
-        if event["type"] != "call":
-            return
-        if event["status"] != "ringing":
-            self._ringing_since = None
-            return
-        # one ring can come in more messages
-        now = time.monotonic()
-        if self._ringing_since is None or now - self._ringing_since > RING_TIMEOUT:
-            self._ringing_since = now
-            self._trigger_event("ring", {"channel": event["channel"]})
+    @callback
+    def _on_ring(self, serial: str, channel: int) -> None:
+        if serial == self._serial:
+            self._trigger_event("ring", {"channel": channel})
             self.async_write_ha_state()
 
 
-class AlarmEvent(_PushEvent):
+class AlarmEvent(_DeviceEvent):
     """An alarm message, the same as the notifications of the app."""
 
     _suffix = "alarm"
     _attr_event_types = sorted({*ALARM_EVENTS.values(), "other"})
 
-    def _handle(self, event: dict) -> None:
-        if event["type"] != "alarm":
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_PUSH, self._on_push))
+
+    @callback
+    def _on_push(self, event: dict) -> None:
+        if event.get("serial") != self._serial or event["type"] != "alarm":
             return
         name = ALARM_EVENTS.get(event["alarm_type"], "other")
         attributes = {

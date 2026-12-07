@@ -14,7 +14,7 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import (
@@ -22,7 +22,7 @@ from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
 )
 from .button import call_target
-from .const import DOMAIN
+from .const import DOMAIN, SIGNAL_PUSH_CONFIRMED, SIGNAL_RING
 from .push import SIGNAL_CALL_ENDED, SIGNAL_PUSH
 
 _LOGGER = logging.getLogger(__name__)
@@ -73,17 +73,31 @@ class CallStatusSensor(SensorEntity):
         self._api = api
         self._device_info = device_info
         self._push = push
-        self._pushed = False
+        self._push_seen = False  # a call push for the device proved that its calls are pushed
+        self._push_count = 0
+        self._confirmed = False
         self._attr_available = False
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_PUSH, self._on_push))
         self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_CALL_ENDED, self._on_call_ended))
 
+    @property
+    def _serial(self) -> str:
+        return self._device_info["serial"]
+
+    def _push_confirmed(self) -> bool:
+        confirmed = self._push_seen and self._push is not None and self._push.connected.is_set()
+        if confirmed != self._confirmed:
+            self._confirmed = confirmed
+            _LOGGER.debug("Push of '%s' confirmed: %s", mask_serial(self._serial), confirmed)
+            async_dispatcher_send(self.hass, SIGNAL_PUSH_CONFIRMED, self._serial, confirmed)
+        return confirmed
+
     @callback
     def _on_call_ended(self, serial: str) -> None:
         # no push ends a call this client ended; a poll would see it
-        if serial == self._device_info["serial"] and self._pushed:
+        if serial == self._serial and self._push_confirmed():
             self._idle()
 
     @callback
@@ -93,47 +107,53 @@ class CallStatusSensor(SensorEntity):
         self.async_write_ha_state()
 
     @callback
+    def _set_status(self, status: str, channel: int | None = None) -> None:
+        if status == "ringing" and self.native_value != "ringing":
+            channel = channel or call_target(self._device_info)["channel_number"]
+            async_dispatcher_send(self.hass, SIGNAL_RING, self._serial, channel)
+        self._attr_native_value = status
+
+    @callback
     def _on_push(self, event: dict) -> None:
-        if event["type"] != "call" or event["serial"] != self._device_info["serial"]:
+        if event["type"] != "call" or event["serial"] != self._serial:
             return
         _LOGGER.debug("Call status of '%s' from push: %s", mask_serial(event["serial"]), event["status"])
-        self._pushed = True  # a push for the device, no poll is needed any more
+        self._push_seen = True
+        self._push_count += 1
+        self._push_confirmed()
         self._attr_available = True
         if event["status"] == "idle":
             self._idle()
             return
-        self._attr_native_value = event["status"]
+        self._set_status(event["status"], event["channel"])
         self.async_write_ha_state()
-        # like RingLivePlayActivity of the app, the caller info is read once per ring
-        if event["status"] == "ringing":
-            self.hass.async_create_task(self._read_caller_info())
-
-    async def _read_caller_info(self) -> None:
-        res = await self._get_call_status()
-        if res and self.native_value != "idle":  # the call can end meanwhile
-            self._attr_extra_state_attributes = res["info"]
-            self.async_write_ha_state()
 
     async def async_update(self) -> None:
-        if self._pushed:
-            # polling is only a fallback until the push connects, and for the end
-            # of an answered call, no push tells it
-            if self.native_value == "call in progress":
-                res = await self._get_call_status()
-                if res and res["status"] == "idle" and self.native_value == "call in progress":
-                    _LOGGER.debug("Call of '%s' ended", mask_serial(self._device_info["serial"]))
-                    self._idle()
+        # only an idle device with a confirmed push needs no poll; a poll ends a call whose end no
+        # push tells, e.g. an answered one or a ring whose hang-up push was lost
+        confirmed = self._push_confirmed()
+        if confirmed and self.native_value == "idle":
             return
+        push_count = self._push_count
         res = await self._get_call_status()
-        if self._pushed:
+        if self._push_count != push_count:
             return  # a push came during the poll, it is newer
-        if res:
-            self._attr_native_value = res["status"]
-            self._attr_extra_state_attributes = res["info"]
-            if self._push and self._push.connected.is_set():
-                _LOGGER.debug("Push connected, stopping to poll the call status")
-                self._pushed = True
-        self._attr_available = bool(res)
+        if not confirmed:
+            if res:
+                self._set_status(res["status"])
+                self._attr_extra_state_attributes = res["info"]
+            self._attr_available = bool(res)
+            return
+        if not res:
+            return
+        # a device can still report the ring after its end (issue #86), only a push tells a ring
+        if res["status"] == "idle":
+            _LOGGER.debug("Call of '%s' ended", mask_serial(self._serial))
+            self._idle()
+        elif res["status"] == "call in progress":
+            self._set_status(res["status"])
+        elif res["status"] == "ringing" and self.native_value == "ringing":
+            self._attr_extra_state_attributes = res["info"]  # the caller info
 
     async def _get_call_status(self) -> dict | None:
         get_call_status_coro = self._api.get_call_status(

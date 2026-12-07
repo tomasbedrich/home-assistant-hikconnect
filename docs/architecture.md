@@ -4,7 +4,7 @@ Developer documentation of the mechanisms which are not obvious from one file. I
 integration and the parts of the [`hikconnect` library] it relies on. Each section gives the rule,
 the reason and where the code is.
 
-It describes the state of 3.5.0. Keep it current: a change of anything described here updates this file in the same commit, see
+It describes the state of 3.5.1. Keep it current: a change of anything described here updates this file in the same commit, see
 [AGENTS.md](../AGENTS.md).
 
 - "The app" is the official Hik-Connect Android app 7.0.220.1028, decompiled with jadx. Classes are
@@ -38,71 +38,79 @@ add states: an "answered on another device" state was built and removed for this
 
 ### Which source is used
 
-The sensor starts by polling and switches to the push once. It never switches back.
+**A device is not polled only while it is idle and its push is confirmed.** Confirmed means: a
+call push for the device arrived in this run of Home Assistant, and `Push.connected` is set now.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Polling
-    Polling --> Push: a poll succeeded and the push is connected
-    Polling --> Push: a call push for this device arrived
-    state Push {
-        [*] --> PushOnly
-        PushOnly --> PollingForTheEnd: answer push
-        PollingForTheEnd --> PushOnly: poll says idle, ring or hang-up push, or Home Assistant ended the call
+    Polling --> Confirmed: a call push for this device arrived, the push is connected
+    Confirmed --> Polling: the push disconnected
+    state Confirmed {
+        [*] --> Idle
+        Idle --> NotIdle: ring or answer push
+        NotIdle --> Idle: hang-up push, a poll says idle, or Home Assistant ended the call
     }
 ```
 
-- **Polling** is the fallback. `async_update()` runs every 3 s (`SCAN_INTERVAL`) and calls
-  `HikConnect.get_call_status()`. The state and the caller info attributes are taken from the
-  answer. A failed or timed out poll makes the sensor unavailable. The timeout is 2 s:
+- **Polling** runs every 3 s (`SCAN_INTERVAL`) and calls `HikConnect.get_call_status()`. Until the
+  push is confirmed, the state and the caller info attributes are taken from the answer, like in
+  3.4.2. A failed or timed out poll makes the sensor unavailable. The timeout is 2 s:
   `SCAN_INTERVAL_TIMEOUT` is 2.8 s, but the code passes its `.seconds`, which is the integer 2.
-- **The switch to the push** (`_pushed = True`) happens on the first of:
-  - a poll succeeded while `Push.connected` is set. A failed poll does not end the polling, so the
-    sensor has a state from the device when it stops;
-  - a call push for the device arrived, even if no poll ever succeeded.
-- **No switching back** in that run of Home Assistant, also when the push disconnects later
-  (maintainer's decision). The push client reconnects by itself, see
-  [Push messages](#push-messages). A consequence: in push mode the sensor never becomes
-  unavailable, and calls during a push outage are missed.
+- **A connected push is no proof.** In issue #90 the push connected, the sensor stopped polling in
+  3.5.0, and a real ring brought no push: the cloud does not deliver the calls of every device to
+  every client (the "Receive Call from Doorbell" switch of the app, the registration lost after a
+  reload, see [Connection](#connection)). Only a call push for the device proves the delivery.
+- **The proof is not stored.** After a restart every device is polled until its next call push. A
+  stored proof would stop the polling at once although the delivery can have stopped meanwhile
+  without any error, like in issue #90.
+- **The push disconnected: polling again**, so calls during a push outage are not missed. After the
+  reconnect the device is confirmed again without a new call push.
 - **With the option `use_push` off** no push client exists and the sensor polls forever.
+- The diagnostic binary sensor `push` of each device (`PushConfirmedSensor` in `binary_sensor.py`,
+  off by default, only with `use_push`) shows the confirmation. The call status sensor sends it
+  over `SIGNAL_PUSH_CONFIRMED` when it changes.
 
 ### Push mode
 
 `_on_push()` receives the parsed message, see [Message formats](#message-formats). Only messages
 of the type `call` with the serial of the device are used.
 
-| Input | State | Attributes | Requests |
-|-------|-------|------------|----------|
-| Ring push (ext `3,3`, or type 14 state 1) | `ringing` | caller info, when the read answers | one `get_call_status()` |
-| Answer push (ext `3,21` / `3,100`, or type 14 state 2) | `call in progress` | kept | a poll every 3 s until it says `idle` |
-| Hang-up push (ext `3,4` / `3,20`, or type 14 state 3) | `idle` | cleared | none |
-| `SIGNAL_CALL_ENDED` for the device | `idle` | cleared | none |
+| Input | State | Attributes |
+|-------|-------|------------|
+| Ring push (ext `3,3`, or type 14 state 1) | `ringing` | caller info from the next poll |
+| Answer push (ext `3,21` / `3,100`, or type 14 state 2) | `call in progress` | kept |
+| Hang-up push (ext `3,4` / `3,20`, or type 14 state 3) | `idle` | cleared |
+| `SIGNAL_CALL_ENDED` for the device | `idle` | cleared |
 
-- **A ring reads the caller info once** (`_read_caller_info()`). Only the attributes are taken
-  from the answer, never the state, and only if the sensor is not idle again by then. The app reads
-  the caller info for its ring page the same way (`RingLivePlayActivity.mb()`) and does not poll.
-- **A hang-up push needs no request.** Devices can keep reporting the ring after the call ended
-  (issue #86), so a read at that moment could turn the state back to `ringing`.
+A device which is not idle is polled every 3 s also with a confirmed push. The answer of such a
+poll **never sets `ringing`**: devices can keep reporting the ring after the call ended
+(issue #86). It sets `idle` (a lost hang-up push, or an answered call, whose end no push tells) or
+`call in progress` (answered elsewhere). If the state is `ringing` and the poll says `ringing`, only
+the caller info attributes are taken.
+
+- **The caller info comes from the poll.** The app reads it once for its ring page
+  (`RingLivePlayActivity.mb()`); the integration polls a ringing device anyway, so it takes the
+  attributes from those polls, at most 3 s after the ring.
+- **A hang-up push needs no request.** The device is idle and confirmed, so it is not polled; a read
+  at that moment could turn the state back to `ringing` (issue #86).
 - **An answered call is polled for its end.** No push ends an answered call: in a tester's log of
-  3.5.0b7 there is no message between the answer and the next ring. While the state is
-  `call in progress`, `async_update()` polls every 3 s and accepts only `idle` from the answer,
-  because a device can still report the ring (issue #86). Then the sensor is push only again.
-  **This is a deliberate deviation from the app.** The app closes its ring page when the call is
-  answered elsewhere and does not track the end of that call
-  (`HcPushReceiverHandler.devicePushPresenter()` maps the subtypes 4 and 20 to "ended", 21 and 100
-  to "answered"; `RingLivePlayFragment.onEventMainThread()` finishes the page on both).
-- **A call Home Assistant ends is idle at once.** No push ends a call which this client hung up or
-  rejected. `end_call()` in `button.py` sends `SIGNAL_CALL_ENDED` after the cloud accepted the
-  operation. It is used by the hang-up and cancel buttons and by the talk path. In polling mode the
-  signal is ignored, the next poll shows the end.
+  3.5.0b7 there is no message between the answer and the next ring. **This is a deliberate
+  deviation from the app.** The app closes its ring page when the call is answered elsewhere and
+  does not track the end of that call (`HcPushReceiverHandler.devicePushPresenter()` maps the
+  subtypes 4 and 20 to "ended", 21 and 100 to "answered"; `RingLivePlayFragment.onEventMainThread()`
+  finishes the page on both).
+- **A call Home Assistant ends is idle at once** when the push is confirmed. No push ends a call
+  which this client hung up or rejected. `end_call()` in `button.py` sends `SIGNAL_CALL_ENDED`
+  after the cloud accepted the operation. It is used by the hang-up and cancel buttons and by the
+  talk path. Without a confirmed push the signal is ignored, the next poll shows the end.
 - **The answer button sends no signal.** The state changes by the answer push. Assumption: the
   cloud sends this push also to the client which answered.
 
 ### A poll must not overwrite a newer push
 
-A push can arrive while a poll waits for its answer. `async_update()` checks again after the
-`await`: in polling mode it drops the answer if `_pushed` was set meanwhile, in push mode it accepts
-`idle` only if the state is still `call in progress`. Test: `test_push_during_poll`.
+A push can arrive while a poll waits for its answer. `async_update()` counts the call pushes of
+the device and drops the answer of a poll during which one arrived. Test: `test_push_during_poll`.
 
 ### Which channel is asked
 
@@ -172,6 +180,15 @@ module docstring of `hikconnect/push.py` has the details.
    (`PUSH_REGISTRATION`: channel 99). The fallback login v2 does not, so `push()` refreshes the
    session first in that case. Before each connection `register_push()` repeats the registration
    and `get_push_server()` reads the LBS server from the system info of the cloud.
+
+   **A failed registration refreshes the session**, at most once per `PUSH_REFRESH_INTERVAL`
+   (10 min), and registers again. In issues #85 and #90 the registration answered 404 after a
+   reload of the integration, and the LBS then rejected every try with 10005 until the session
+   changed. Assumption: a login right after the previous push connection of the same client ended
+   loses its registration in the cloud, and the refresh registers it again. The app has no such
+   recovery: it sends `PUT /v3/push/token` only when a Google or Huawei token changes, and
+   `libezLongLink.so` treats 10005 like 10001 ("invalid authcode") and retries with the same key.
+   The integration keeps the request because its 404 is the only early sign of this state.
 2. **LBS handshake** (`_Lbs`). The client authenticates with a key derived from the session ID and
    gets a device ID, a master key and a session key, then asks for the address of the broker.
 3. **MQTT 3.1.1 broker** (`Push._mqtt()`). The client subscribes `/<subserial>/#`. Payloads are
@@ -207,7 +224,7 @@ and cancels it on unload.
 - No packet for 2 keepalive intervals is a failure. The keepalive is 30 s until the broker
   changes it.
 - `Push.connected` is set after the subscription and cleared after a failure. The call status
-  sensor reads it only for the switch from polling.
+  sensor reads it for the [confirmation of the push](#which-source-is-used).
 
 ### Message formats
 
@@ -225,7 +242,8 @@ does. The integration sends the result to the dispatcher signal `SIGNAL_PUSH`.
 
 Consumers of `SIGNAL_PUSH`:
 
-- `CallStatusSensor` and `RingEvent`: `call`.
+- `CallStatusSensor`: `call`. `RingEvent` gets rings from the sensor, see
+  [Ring and alarm events](#ring-and-alarm-events).
 - `AlarmEvent`: `alarm`.
 - `refresh_on_push()` in `__init__.py`: `offline` refreshes the device list; `alarm` and `status`
   refresh the relay and alarm coordinators of that device. Nothing else is known to tell that the
@@ -233,18 +251,19 @@ Consumers of `SIGNAL_PUSH`:
 
 ### The option `use_push`
 
-On by default (`DEFAULT_USE_PUSH`). When off, no push client is started, the ring and alarm event
-entities are not created and the call status is polled forever. Changing an option reloads the
+On by default (`DEFAULT_USE_PUSH`). When off, no push client is started, the alarm event and the
+diagnostic `push` entities are not created and the call status is polled forever. Changing an option reloads the
 integration.
 
 ## Ring and alarm events
 
-Code: `event.py`. Each device gets two event entities, only when the push is on.
+Code: `event.py`. Each device gets the ring entity, and the alarm entity when the push is on.
 
-- **Ring** fires `ring` with the attribute `channel` on a call push with the status `ringing`.
-  One ring can come in more messages (ext type 3 and 14), so further ring messages are ignored
-  until a call push with another status arrives, or until `RING_TIMEOUT` (60 s) after the fired
-  ring. The timeout makes a ring a new one when the end of the previous call was missed.
+- **Ring** fires `ring` with the attribute `channel` when the call status sensor of the device
+  becomes `ringing`, by a push or by a poll (`SIGNAL_RING`). So it works also without a push and
+  for devices whose calls are not pushed. One ring can come in more messages (ext type 3 and 14)
+  and polls, it fires once because the state does not change. The channel is the one of the push
+  message; for a poll, or a push with channel 0, the one `call_target()` asks.
 - **Alarm** fires for each `alarm` message with the attributes `alarm_type` (the code of
   `AlarmType` of the app), `channel` and `message`. The event type is the name of the code in
   `ALARM_EVENTS` (`motion`, `door_open`, `lock_open`, …), or `other` for a code which is not listed.
