@@ -4,7 +4,7 @@ Developer documentation of the mechanisms which are not obvious from one file. I
 integration and the parts of the [`hikconnect` library] it relies on. Each section gives the rule,
 the reason and where the code is.
 
-It describes the state of 3.5.1. Keep it current: a change of anything described here updates this file in the same commit, see
+It describes the state of 3.5.3b1. Keep it current: a change of anything described here updates this file in the same commit, see
 [AGENTS.md](../AGENTS.md).
 
 - "The app" is the official Hik-Connect Android app 7.0.220.1028, decompiled with jadx. Classes are
