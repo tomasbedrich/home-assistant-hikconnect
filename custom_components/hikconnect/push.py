@@ -24,14 +24,19 @@ SIGNAL_CALL_ENDED = f"{DOMAIN}_call_ended"
 async def async_start_push(
     hass: HomeAssistant, entry: ConfigEntry, api: HikConnect
 ) -> tuple[Push, asyncio.Task]:
-    """Connect in the background, the push client ID survives restarts in the storage."""
-    store: Store[dict] = Store(hass, 1, f"{DOMAIN}.push.{entry.entry_id}")
-    state = await store.async_load() or {}
+    """Connect in the background, the push client ID survives restarts in the config entry."""
 
     @callback
     def on_state(new_state: dict) -> None:
         # at once, a reload must not create another push client
-        hass.async_create_task(store.async_save(new_state))
+        hass.config_entries.async_update_entry(entry, data={**entry.data, "push": new_state})
+
+    if "push" not in entry.data:
+        # kept in a storage file up to 3.5.1
+        store: Store[dict] = Store(hass, 1, f"{DOMAIN}.push.{entry.entry_id}")
+        on_state(await store.async_load() or {})
+        await store.async_remove()
+    state = entry.data["push"]
 
     @callback
     def on_message(message: dict) -> None:

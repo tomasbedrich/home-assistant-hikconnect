@@ -25,8 +25,9 @@ _LOGGER = logging.getLogger(__name__)
 
 # go2rtc reads the DESCRIBE response with a 5 s deadline (pkg/rtsp/conn.go ReadResponse), HA stream
 # (ffmpeg) has a 5 s socket timeout. Only the first stream of a camera waits for a frame, later
-# ones take the codec from the previous stream, stored across restarts (issue #91: first keyframe
-# after ~5 s). Guessing would break go2rtc: it keeps the codec of a consumer when reconnecting.
+# ones take the codec from the previous stream, stored in the config entry (issue #91: first
+# keyframe after ~5 s). Guessing would break go2rtc: it keeps the codec of a consumer when
+# reconnecting.
 DESCRIBE_TIMEOUT = 4.5
 # unauthenticated clients get little time and memory
 AUTH_TIMEOUT = 10

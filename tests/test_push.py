@@ -1,10 +1,10 @@
 from datetime import timedelta
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from hikconnect.exceptions import HikConnectError
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.hikconnect.const import DOMAIN
 from homeassistant.helpers import entity_registry as er
@@ -230,3 +230,23 @@ async def test_push_during_poll(hass: HomeAssistant):
     await entity.async_update()
     assert entity.native_value == "ringing"
     await hass.async_block_till_done()
+
+
+async def test_push_state_in_config_entry(hass: HomeAssistant, hass_storage):
+    """The push client state is kept in the config entry, the storage file of 3.5.1 is migrated."""
+    hass_storage["hikconnect.push.E1"] = {"version": 1, "key": "hikconnect.push.E1", "data": {"device_id": "old"}}
+    entry = MockConfigEntry(
+        domain=DOMAIN, version=2, entry_id="E1",
+        data={"username": "u", "password": "p", "base_url": "https://api.hik-connect.com"},
+    )
+    entry.add_to_hass(hass)
+    api = _api()
+    with patch("custom_components.hikconnect.HikConnect", return_value=api):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert api.push.call_args.args[1] == {"device_id": "old"}
+    assert "hikconnect.push.E1" not in hass_storage
+
+    api.push.call_args.args[2]({"device_id": "new"})
+    assert entry.data["push"] == {"device_id": "new"}
+    assert entry.data["username"] == "u"

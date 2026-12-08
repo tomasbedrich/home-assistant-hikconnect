@@ -15,7 +15,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.storage import Store
 
 from . import g711
 from .button import call_target, end_call
@@ -63,19 +62,14 @@ async def async_setup_entry(
     api, coordinator = data["api"], data["coordinator"]
     verification_code = entry.options.get("verification_code") or None
     verification_codes = entry.options.get("verification_codes", {})
-    # the codec of each camera, the RTSP server describes the stream before its first frame
-    store: Store[dict] = Store(hass, 1, f"{DOMAIN}.codecs.{entry.entry_id}")
-    codecs = await store.async_load() or {}
 
     new_entities = [
         HikConnectCamera(
             api,
-            entry.entry_id,
+            entry,
             device_info,
             camera_info,
             verification_codes.get(device_info["serial"]) or verification_code,
-            store,
-            codecs,
         )
         for device_info in coordinator.data
         for camera_info in device_info["cameras"]
@@ -122,15 +116,14 @@ class HikConnectCamera(Camera):
     def __init__(
         self,
         api: HikConnect,
-        entry_id: str,
+        entry: ConfigEntry,
         device_info: dict,
         camera_info: dict,
         verification_code: str | None,
-        store: Store[dict],
-        codecs: dict[str, str],
     ):
         super().__init__()
         self._api = api
+        self._entry = entry
         self._device_info = device_info
         self._camera_info = camera_info
         self._verification_code = verification_code
@@ -138,11 +131,10 @@ class HikConnectCamera(Camera):
         self._image_time = 0.0
         self._lock = asyncio.Lock()
         self.token = secrets.token_urlsafe()
-        self.stream_path = f"{entry_id}/{device_info['serial']}/{camera_info['channel_number']}"
+        self.stream_path = f"{entry.entry_id}/{device_info['serial']}/{camera_info['channel_number']}"
         self._queues: set[asyncio.Queue] = set()
         self._producer: asyncio.Task | None = None
         self.parameter_sets: dict[int, bytes] = {}
-        self._store, self._codecs = store, codecs
         self._talk_queue: asyncio.Queue | None = None
         self._talk_retry_at = 0.0
         self._talk_lagged = 0
@@ -166,7 +158,8 @@ class HikConnectCamera(Camera):
         self._attr_unique_id = "-".join(
             (DOMAIN, device_info["id"], camera_info["id"], "camera")
         )
-        self.codec: str | None = codecs.get(self._attr_unique_id)  # of the last live stream
+        # of the last live stream, the RTSP server describes the stream before its first frame
+        self.codec: str | None = entry.data.get("codecs", {}).get(self._attr_unique_id)
         # cameras with locks have their own HA device, see __init__.py
         if device_info["locks"].get(camera_info["channel_number"], 0):
             identifier = device_info["id"] + "-" + camera_info["id"]
@@ -250,8 +243,11 @@ class HikConnectCamera(Camera):
             ):
                 count += 1
                 if frame.codec != self.codec:
-                    self.codec = self._codecs[self.unique_id] = frame.codec
-                    self._store.async_delay_save(lambda: self._codecs)
+                    self.codec = frame.codec
+                    codecs = {**self._entry.data.get("codecs", {}), self.unique_id: frame.codec}
+                    self.hass.config_entries.async_update_entry(
+                        self._entry, data={**self._entry.data, "codecs": codecs}
+                    )
                 if frame.keyframe and (params := parameter_sets(frame.codec, frame.data)):
                     self.parameter_sets = params
                 if count == 1:
