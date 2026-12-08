@@ -25,7 +25,8 @@ _LOGGER = logging.getLogger(__name__)
 
 # go2rtc reads the DESCRIBE response with a 5 s deadline (pkg/rtsp/conn.go ReadResponse), HA stream
 # (ffmpeg) has a 5 s socket timeout. Only the first stream of a camera waits for a frame, later
-# ones take the codec from the previous stream (issue #91: first keyframe after ~5 s).
+# ones take the codec from the previous stream, stored across restarts (issue #91: first keyframe
+# after ~5 s). Guessing would break go2rtc: it keeps the codec of a consumer when reconnecting.
 DESCRIBE_TIMEOUT = 4.5
 # unauthenticated clients get little time and memory
 AUTH_TIMEOUT = 10
@@ -167,6 +168,7 @@ class _Session:
         self.camera = None
         self.frames = None
         self.first = None  # the frame read in DESCRIBE, sent first on PLAY
+        self.codec: str | None = None  # the codec described
         self.channels: dict[int, int] = {}  # interleaved channel -> track
         self.video_channel = 0
         self.audio_channel: int | None = None
@@ -271,11 +273,12 @@ class _Session:
             else:
                 _LOGGER.debug("Describing %s as %s, its codec last time", camera.entity_id, camera.codec)
             self.frames = frames
+            self.codec = self.first.codec if self.first else camera.codec
         self.camera = camera
         backchannel = BACKCHANNEL in headers.get("require", "") and camera.supports_talk
         if backchannel:
             _LOGGER.debug("Offering the talk backchannel of %s to %s", camera.entity_id, self.peer)
-        body = sdp(self.first.codec if self.first else camera.codec, camera.parameter_sets, backchannel)
+        body = sdp(self.codec, camera.parameter_sets, backchannel)
         base = url.split("?")[0].rstrip("/") + "/"
         extra = ["Content-Type: application/sdp", f"Content-Base: {base}"]
         if backchannel:
@@ -317,8 +320,19 @@ class _Session:
             if self.first is not None:
                 await self._send_frame(self.first)
             async for frame in self.frames:
+                if frame.codec != self.codec:
+                    # the device settings changed, the retry gets the new codec
+                    _LOGGER.debug(
+                        "Video of %s is %s, not %s as described, closing RTSP client %s",
+                        self.camera.entity_id,
+                        frame.codec,
+                        self.codec,
+                        self.peer,
+                    )
+                    break
                 await self._send_frame(frame)
-            _LOGGER.debug("Live stream of %s ended, closing RTSP client %s", self.camera.entity_id, self.peer)
+            else:
+                _LOGGER.debug("Live stream of %s ended, closing RTSP client %s", self.camera.entity_id, self.peer)
         except ConnectionError:
             pass
         finally:
