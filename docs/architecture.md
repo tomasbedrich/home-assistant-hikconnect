@@ -405,9 +405,13 @@ Code: `hikconnect/redact.py`. Tests: `tests/test_redact.py` of the library,
 **Testers post their debug logs in public issues**, so every log line has to be safe to publish.
 
 - `redact(value)` takes a dict, a list or a text. It replaces the values of `SECRET_KEYS`
-  (session IDs, user name, e-mail, phone, public IPs, …) with `***`, masks serial numbers, also in
-  JSON escaped inside JSON and in the `ext` of push messages, and replaces URLs with `<url>`
-  (they can carry tokens).
+  (session IDs, user name, e-mail, phone, device codes, …), masks serial numbers, also in JSON
+  escaped inside JSON and in the `ext` of push messages, masks public IPv4 addresses anywhere in
+  a text, and replaces URLs with `<url>` (they can carry tokens).
+- **A masked value keeps its last 3 characters, an IP its last byte** (maintainer's decision), so
+  a reader can tell the objects in a log apart. A value shorter than 8 characters is fully `***`.
+  LAN addresses and network masks stay, they say nothing outside the network. Camera and device
+  names stay too, the integration logs them in its own messages.
 - `mask_serial(serial)` gives `***` and the last 3 characters. Use it wherever a serial is logged
   on its own.
 - `redact_error(exc)` gives the redacted text of an exception, or the name of its class if the
