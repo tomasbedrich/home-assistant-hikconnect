@@ -23,7 +23,9 @@ from hikconnect.redact import mask_serial
 
 _LOGGER = logging.getLogger(__name__)
 
-# go2rtc reads the DESCRIBE response with a 5 s deadline (pkg/rtsp/conn.go ReadResponse)
+# go2rtc reads the DESCRIBE response with a 5 s deadline (pkg/rtsp/conn.go ReadResponse), HA stream
+# (ffmpeg) has a 5 s socket timeout. Only the first stream of a camera waits for a frame, later
+# ones take the codec from the previous stream (issue #91: first keyframe after ~5 s).
 DESCRIBE_TIMEOUT = 4.5
 # unauthenticated clients get little time and memory
 AUTH_TIMEOUT = 10
@@ -253,23 +255,27 @@ class _Session:
             return "401 Unauthorized", [], ""
         if self.frames is None:
             frames = camera.frames()
-            try:
-                async with asyncio.timeout(DESCRIBE_TIMEOUT):
-                    self.first = await anext(frames)
-            except (TimeoutError, StopAsyncIteration):
-                # the cloud stream keeps running for STREAM_LINGER, for the retry
-                _LOGGER.debug(
-                    "No video of %s within %s s, the client has to retry",
-                    camera.entity_id,
-                    DESCRIBE_TIMEOUT,
-                )
-                return "503 Service Unavailable", [], ""
+            if camera.codec is None:
+                try:
+                    async with asyncio.timeout(DESCRIBE_TIMEOUT):
+                        self.first = await anext(frames)
+                except (TimeoutError, StopAsyncIteration):
+                    # the cloud stream keeps running for STREAM_LINGER, its first frame tells the
+                    # codec for the retry
+                    _LOGGER.debug(
+                        "No video of %s within %s s, the client has to retry",
+                        camera.entity_id,
+                        DESCRIBE_TIMEOUT,
+                    )
+                    return "503 Service Unavailable", [], ""
+            else:
+                _LOGGER.debug("Describing %s as %s, its codec last time", camera.entity_id, camera.codec)
             self.frames = frames
         self.camera = camera
         backchannel = BACKCHANNEL in headers.get("require", "") and camera.supports_talk
         if backchannel:
             _LOGGER.debug("Offering the talk backchannel of %s to %s", camera.entity_id, self.peer)
-        body = sdp(self.first.codec, camera.parameter_sets, backchannel)
+        body = sdp(self.first.codec if self.first else camera.codec, camera.parameter_sets, backchannel)
         base = url.split("?")[0].rstrip("/") + "/"
         extra = ["Content-Type: application/sdp", f"Content-Base: {base}"]
         if backchannel:

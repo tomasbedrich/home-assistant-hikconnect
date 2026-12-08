@@ -64,10 +64,11 @@ def _encode(codec):
     return [(bytes(p), p.is_keyframe) for p in packets]
 
 
-def _fake_live_stream(codec):
+def _fake_live_stream(codec, delay=0):
     units = _encode(codec)
 
     async def live_stream(serial, channel, main_stream=True, verification_code=None):
+        await asyncio.sleep(delay)
         pts = 0
         while True:
             for data, keyframe in units:
@@ -115,9 +116,9 @@ async def _wait_producer_stopped(camera):
     pytest.fail("upstream must stop when the last client disconnects")
 
 
-async def _camera(hass, hass_client_no_auth, codec):
+async def _camera(hass, hass_client_no_auth, codec, delay=0):
     api = _api()
-    api.live_stream.side_effect = _fake_live_stream(codec)
+    api.live_stream.side_effect = _fake_live_stream(codec, delay)
     await _setup(hass, api)
     client = await hass_client_no_auth()
     await async_process_ha_core_config(
@@ -201,6 +202,18 @@ async def test_ha_stream_decodes(hass: HomeAssistant, hass_client_no_auth, codec
     decoded = await hass.async_add_executor_job(_decode, source, options)
     # ffmpeg's RTSP demuxer gives the first picture no pts, the same with go2rtc's RTSP output
     _check(decoded, skipped=1 if options else 0)
+    await _wait_producer_stopped(camera)
+
+
+@pytest.mark.parametrize("codec", ["h264", "h265"])
+@pytest.mark.enable_socket
+async def test_ha_stream_slow_first_frame(hass: HomeAssistant, hass_client_no_auth, codec):
+    """Issue #91: the first frame comes after the 5 s socket timeout of HA stream. DESCRIBE answers
+    with the codec of the previous stream, RTCP reports keep the connection until the video."""
+    camera, source = await _camera(hass, hass_client_no_auth, codec, delay=6)
+    camera.codec = codec
+    options = {"rtsp_flags": "prefer_tcp", "stimeout": "5000000"}
+    _check(await hass.async_add_executor_job(_decode, source, options), skipped=1)
     await _wait_producer_stopped(camera)
 
 

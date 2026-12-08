@@ -134,6 +134,7 @@ class HikConnectCamera(Camera):
         self._queues: set[asyncio.Queue] = set()
         self._producer: asyncio.Task | None = None
         self.parameter_sets: dict[int, bytes] = {}
+        self.codec: str | None = None  # of the last live stream
         self._talk_queue: asyncio.Queue | None = None
         self._talk_retry_at = 0.0
         self._talk_lagged = 0
@@ -239,6 +240,7 @@ class HikConnectCamera(Camera):
                 verification_code=self._verification_code,
             ):
                 count += 1
+                self.codec = frame.codec
                 if frame.keyframe and (params := parameter_sets(frame.codec, frame.data)):
                     self.parameter_sets = params
                 if count == 1:
@@ -401,4 +403,7 @@ class HikConnectCamera(Camera):
             self._producer.cancel()
             self._producer = None
         self._send(None)
+        # HA does not stop the stream worker of a removed camera, it would retry the old URL
+        if self.stream:
+            await self.stream.stop()
         await super().async_will_remove_from_hass()

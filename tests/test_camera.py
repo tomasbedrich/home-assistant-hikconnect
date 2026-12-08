@@ -142,7 +142,7 @@ async def test_snapshot_falls_back_to_stream(
     api = _api()
     api.get_snapshot.side_effect = snapshot_error
     assert await async_setup_component(hass, "stream", {})
-    await _setup(hass, api)
+    entry = await _setup(hass, api)
     client = await hass_client_no_auth()
     await async_process_ha_core_config(
         hass, {"internal_url": str(client.make_url("/")).rstrip("/")}
@@ -161,7 +161,10 @@ async def test_snapshot_falls_back_to_stream(
     assert _jpeg_width(image.content) == 320
     assert api.get_snapshot.await_count == 1, "one capture for all sizes"
 
-    await camera.stream.stop()
+    # issue #91: the worker would retry the URL of the unloaded camera until HA restarts
+    with patch.object(camera.stream, "stop", wraps=camera.stream.stop) as stop:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+    stop.assert_awaited_once()
 
 
 def _jpeg_width(data):
