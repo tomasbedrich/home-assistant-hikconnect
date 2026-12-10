@@ -6,9 +6,9 @@ A Home Assistant integration to communicate with Hikvision smart doorbells and N
 
 > This integration is **no longer actively maintained**, as I do not own a Hikvision device anymore. I will continue to review and merge pull requests from the community and release new versions, but I cannot provide personal support, implement new features or fix bugs myself. Thank you for your understanding and contributions! – @tomasbedrich
 
-![A ring: live video of the door station, two-way audio and unlocking from Home Assistant](docs/images/talk.gif)
+![A ring: live video of the door station, two-way audio and unlocking from Home Assistant](https://raw.githubusercontent.com/tomasbedrich/home-assistant-hikconnect/main/docs/images/talk.gif)
 
-![Dashboard with door station, camera and alarm area](docs/images/dashboard.png)
+![Dashboard with door station, camera and alarm area](https://raw.githubusercontent.com/tomasbedrich/home-assistant-hikconnect/main/docs/images/dashboard.png)
 
 <sub>Example dashboard built from the entities of this integration, with demo data and recordings of real cameras.</sub>
 
