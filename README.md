@@ -2,7 +2,9 @@
 
 A Home Assistant integration to communicate with Hikvision smart doorbells and NVR via Hik-Connect cloud.
 
+<!-- ha-marketplace:exclude-start -->
 [![hacs_badge](https://img.shields.io/badge/HACS-Default-orange.svg)](https://github.com/custom-components/hacs)
+<!-- ha-marketplace:exclude-end -->
 
 > This integration is **no longer actively maintained**, as I do not own a Hikvision device anymore. I will continue to review and merge pull requests from the community and release new versions, but I cannot provide personal support, implement new features or fix bugs myself. Thank you for your understanding and contributions! – @tomasbedrich
 
@@ -36,15 +38,18 @@ If you are satisfied with the limited functionality and Hik-Connect cloud depend
 
 ## Installation
 
+<!-- ha-marketplace:exclude-start -->
 ### HACS
 This installation method is **preferred** since it allows automatic updates in the future.
 
-Install by searching for _Hik-Connect_ integration in [HACS].
+Install by searching for _Hik-Connect_ in **Settings → Marketplace** (Home Assistant 2026.11+) or in [HACS].
 
 ### Manual
 1. [Download this integration].
 2. Copy the folder `custom_components/hikconnect` from the zip to your config directory.
 3. Restart Home Assistant.
+
+<!-- ha-marketplace:exclude-end -->
 
 Then add the integration in **Settings → Devices & Services** and log in with your Hik-Connect account.
 

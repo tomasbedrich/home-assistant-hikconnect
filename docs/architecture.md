@@ -422,7 +422,7 @@ uv run --no-project --python 3.14 \
 
 `tests/test_live_e2e.py` is not part of the routine run. It uses a fake upstream, no account, but
 it opens real sockets and needs a go2rtc binary and ffmpeg. The CI of the integration runs only
-hassfest.
+hassfest and the HACS action, which checks the Home Assistant Marketplace metadata.
 
 **Changes are verified by testers' debug logs**, not by the maintainer's own devices. So the code
 has to log enough at DEBUG for one log to answer the question: which path was taken, what the
