@@ -32,7 +32,7 @@ async def async_start_push(
         hass.config_entries.async_update_entry(entry, data={**entry.data, "push": new_state})
 
     if "push" not in entry.data:
-        # kept in a storage file up to 3.5.1
+        # kept in a storage file up to 3.5.2
         store: Store[dict] = Store(hass, 1, f"{DOMAIN}.push.{entry.entry_id}")
         on_state(await store.async_load() or {})
         await store.async_remove()

@@ -233,7 +233,7 @@ async def test_push_during_poll(hass: HomeAssistant):
 
 
 async def test_push_state_in_config_entry(hass: HomeAssistant, hass_storage):
-    """The push client state is kept in the config entry, the storage file of 3.5.1 is migrated."""
+    """The push client state is kept in the config entry, the storage file of 3.5.2 is migrated."""
     hass_storage["hikconnect.push.E1"] = {"version": 1, "key": "hikconnect.push.E1", "data": {"device_id": "old"}}
     entry = MockConfigEntry(
         domain=DOMAIN, version=2, entry_id="E1",
