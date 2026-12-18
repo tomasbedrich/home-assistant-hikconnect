@@ -22,7 +22,7 @@ from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
 )
 from .button import call_target
-from .const import DOMAIN, SIGNAL_PUSH_CONFIRMED, SIGNAL_RING
+from .const import DOMAIN, SIGNAL_PUSH_CONFIRMED, SIGNAL_RING, SIGNAL_TALK
 from .push import SIGNAL_CALL_ENDED, SIGNAL_PUSH
 
 _LOGGER = logging.getLogger(__name__)
@@ -76,11 +76,13 @@ class CallStatusSensor(SensorEntity):
         self._push_seen = False  # a call push for the device proved that its calls are pushed
         self._push_count = 0
         self._confirmed = False
+        self._talking = False  # a talk from Home Assistant is open, the device reports it as a ring
         self._attr_available = False
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_PUSH, self._on_push))
         self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_CALL_ENDED, self._on_call_ended))
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_TALK, self._on_talk))
 
     @property
     def _serial(self) -> str:
@@ -101,6 +103,11 @@ class CallStatusSensor(SensorEntity):
             self._idle()
 
     @callback
+    def _on_talk(self, serial: str, active: bool) -> None:
+        if serial == self._serial:
+            self._talking = active
+
+    @callback
     def _idle(self) -> None:
         self._attr_native_value = "idle"
         self._attr_extra_state_attributes = {}
@@ -108,6 +115,10 @@ class CallStatusSensor(SensorEntity):
 
     @callback
     def _set_status(self, status: str, channel: int | None = None) -> None:
+        if status == "ringing" and self._talking:
+            # nobody rang, the device reports the talk opened by Home Assistant as a ring
+            _LOGGER.debug("Ring of '%s' during a talk from Home Assistant, a call in progress", mask_serial(self._serial))
+            status = "call in progress"
         if status == "ringing" and self.native_value != "ringing":
             channel = channel or call_target(self._device_info)["channel_number"]
             async_dispatcher_send(self.hass, SIGNAL_RING, self._serial, channel)

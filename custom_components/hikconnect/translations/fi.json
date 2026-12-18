@@ -16,5 +16,23 @@
     "abort": {
       "already_configured": "Tämä käyttäjätunnus on jo määritelty."
     }
+  },
+  "entity": {
+    "button": {
+      "answer_call": {
+        "name": "Vastaa puheluun"
+      },
+      "cancel_call": {
+        "name": "Hylkää puhelu"
+      },
+      "hangup_call": {
+        "name": "Lopeta puhelu"
+      }
+    }
+  },
+  "exceptions": {
+    "call_failed": {
+      "message": "Puhelutoiminto epäonnistui: {error}"
+    }
   }
 }
