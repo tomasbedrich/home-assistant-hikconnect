@@ -1,13 +1,16 @@
 from datetime import timedelta
 from unittest.mock import AsyncMock
 
-from hikconnect.exceptions import HikConnectError
+import pytest
+from hikconnect.exceptions import CallError, HikConnectError
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.hikconnect.const import DOMAIN
+from custom_components.hikconnect.const import DOMAIN, SIGNAL_TALK
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from test_camera import FakePush, _api, _setup
 from test_indoor_station import FakeStation
 
@@ -115,6 +118,24 @@ async def test_ring_from_poll(hass: HomeAssistant):
     assert hass.states.get(RING).state != first
 
 
+async def test_ring_during_a_talk_from_home_assistant_is_no_ring(hass: HomeAssistant):
+    api = _api()
+    await _setup(hass, api)
+    async_dispatcher_send(hass, SIGNAL_TALK, "D1", True)
+    api.get_call_status.return_value = {"status": "ringing", "info": {}}
+    await _tick(hass, 4)
+    assert hass.states.get(CALL).state == "call in progress"
+    assert hass.states.get(RING).state == "unknown", "no ring event"
+    # after the talk a ring is a real one
+    async_dispatcher_send(hass, SIGNAL_TALK, "D1", False)
+    api.get_call_status.return_value = {"status": "idle", "info": {}}
+    await _tick(hass, 8)
+    api.get_call_status.return_value = {"status": "ringing", "info": {}}
+    await _tick(hass, 12)
+    assert hass.states.get(CALL).state == "ringing"
+    assert hass.states.get(RING).state != "unknown"
+
+
 async def test_lost_end_of_a_pushed_ring(hass: HomeAssistant):
     api = _api()
     await _setup(hass, api)
@@ -213,6 +234,40 @@ async def test_answered_call_is_polled_until_its_end(hass: HomeAssistant):
     await _press(hass, "hangup")
     assert hass.states.get(CALL).state == "idle"
     assert "building_number" not in hass.states.get(CALL).attributes
+
+
+@pytest.mark.parametrize("button", ["hangup", "cancel"])
+async def test_ending_a_call_that_is_not_there_is_ignored(hass: HomeAssistant, button):
+    # e.g. the door station ended the call itself after the door was opened
+    reason = "no call in progress"
+    api = _api()
+    api.hangup_call = api.cancel_call = AsyncMock(side_effect=CallError(reason))
+    await _setup(hass, api)
+    api.get_call_status.return_value = {"status": "ringing", "info": {}}
+    _send(api, "3,3,2026-01-01 10:00:00,D1,1")
+    await hass.async_block_till_done()
+    assert hass.states.get(CALL).state == "ringing"
+
+    await _press(hass, button)
+    assert hass.states.get(CALL).state == "idle"
+
+
+@pytest.mark.parametrize(
+    "reason", ["Device rejected call operation 'hangUp'", "Device rejected ISAPI request: invalidOperation"]
+)
+async def test_a_failed_call_operation_is_an_error(hass: HomeAssistant, reason):
+    # invalidOperation comes while a talk from Home Assistant runs: there is a call, it can't be hung up
+    api = _api()
+    api.hangup_call = AsyncMock(side_effect=CallError(reason))
+    await _setup(hass, api)
+    api.get_call_status.return_value = {"status": "ringing", "info": {}}
+    _send(api, "3,3,2026-01-01 10:00:00,D1,1")
+    await hass.async_block_till_done()
+
+    with pytest.raises(HomeAssistantError) as error:
+        await _press(hass, "hangup")
+    assert reason in str(error.value)
+    assert hass.states.get(CALL).state == "ringing", "the call status stays"
 
 
 async def test_push_during_poll(hass: HomeAssistant):

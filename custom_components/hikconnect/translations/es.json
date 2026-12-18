@@ -16,5 +16,23 @@
     "abort": {
       "already_configured": "Ya se ha configurado para este nombre de usuario."
     }
+  },
+  "entity": {
+    "button": {
+      "answer_call": {
+        "name": "Contestar llamada"
+      },
+      "cancel_call": {
+        "name": "Rechazar llamada"
+      },
+      "hangup_call": {
+        "name": "Colgar"
+      }
+    }
+  },
+  "exceptions": {
+    "call_failed": {
+      "message": "La operación de llamada falló: {error}"
+    }
   }
 }
