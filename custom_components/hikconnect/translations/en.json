@@ -50,5 +50,23 @@
         "description": "Leave empty to use the verification code from the previous step. Fields are named by the device serial number:\n{devices}"
       }
     }
+  },
+  "entity": {
+    "button": {
+      "answer_call": {
+        "name": "Answer call"
+      },
+      "cancel_call": {
+        "name": "Cancel call"
+      },
+      "hangup_call": {
+        "name": "Hangup call"
+      }
+    }
+  },
+  "exceptions": {
+    "call_failed": {
+      "message": "The call operation failed: {error}"
+    }
   }
 }
