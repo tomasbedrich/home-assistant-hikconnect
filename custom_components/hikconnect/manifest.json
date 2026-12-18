@@ -4,10 +4,18 @@
 	"after_dependencies": [
 		"stream"
 	],
+	"categories": [
+		"security_safety.doorbells_intercoms",
+		"security_safety.cameras",
+		"security_safety.alarm_systems"
+	],
 	"codeowners": [
 		"@tomasbedrich"
 	],
 	"config_flow": true,
+	"connectivity": [
+		"cloud"
+	],
 	"dependencies": [
 		"http",
 		"network"
