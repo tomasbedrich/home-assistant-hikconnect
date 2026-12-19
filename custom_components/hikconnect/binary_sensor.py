@@ -80,7 +80,7 @@ class _CoordinatorBinarySensor(CoordinatorEntity, BinarySensorEntity):
 
 
 class ConnectivitySensor(_CoordinatorBinarySensor):
-    """Online status from statusInfos.globalStatus (1=online)."""
+    """Online status from deviceInfos.status (1=online)."""
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _field = "is_online"
