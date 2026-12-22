@@ -29,7 +29,7 @@
 		"hikconnect"
 	],
 	"requirements": [
-		"hikconnect==3.5.3b3"
+		"hikconnect==3.5.3b4"
 	],
-	"version": "3.5.4b3"
+	"version": "3.5.4b4"
 }
