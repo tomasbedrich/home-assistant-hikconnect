@@ -104,7 +104,8 @@ the caller info attributes are taken.
   finishes the page on both).
 - **A call Home Assistant ends is idle at once** when the push is confirmed. No push ends a call
   which this client hung up or rejected. `end_call()` in `button.py` sends `SIGNAL_CALL_ENDED`
-  after the cloud accepted the operation. It is used by the hang-up and cancel buttons and by the
+  after the cloud accepted the operation, or answered that there is no call to end (see
+  [Call control](#call-control)). It is used by the hang-up and cancel buttons and by the
   talk path. Without a confirmed push the signal is ignored, the next poll shows the end.
 - **The answer button sends no signal.** The state changes by the answer push. Assumption: the
   cloud sends this push also to the client which answered.
@@ -145,8 +146,22 @@ like in the app:
 | `isapi` | ISAPI `PUT /ISAPI/VideoIntercom/callSignal?format=json`, apiKey `100113`, body `{"CallSignal":{"channelID":0,"cmdType":…,"sessionId":<username>}}` with `cmdType` `answer`, `reject` or `hangUp` | `statusCode` 1 |
 | other | `PUT /v3/devconfig/v1/call/<serial>/operation` with `cmdId` 2 (answer), 3 (reject) or 5 (hang up) and `handler` = username | `rc` 1 in the JSON of `data` |
 
-- **Anything but success raises `CallError`**, the button shows it as an error. An `isapi` device
-  answers `noRequest` when no call is in progress, the library turns it into "no call in progress".
+- **Anything but success raises `CallError`**, the button shows it as an error (a translated
+  `call_failed` exception).
+- **Hang up and reject of a call that is not there are not errors.** An `isapi` device answers
+  `noRequest`, which the library turns into "no call in progress". Seen on a DS-KH6320-WTE1/EU: a
+  hang-up pressed after the door was opened during the call. Assumption: the door station ends the
+  call itself when it is unlocked. `end_call()` treats it as an ended call: it sends
+  `SIGNAL_CALL_ENDED` like after a success, so a call status that stayed on `ringing` or
+  `call in progress` is cleared and the card or automation of the user does not get an error. The
+  answer button still raises, there is nothing to answer without a call.
+- **`invalidOperation` (statusCode 4) stays an error.** The same device answers it to hang up while
+  a talk session opened from Home Assistant runs: it reports `onCall`, so there is a call, it just
+  can't be hung up (it ends by itself when the talk closes). Treating it as ended would show `idle`
+  during the talk and hide the failed hang up.
+- **The names of the buttons are translated** (`entity.button.*` in `translations/*.json`, keys
+  `answer_call`, `cancel_call`, `hangup_call`). The English names are the same as before (apart from
+  the capital letter), so the entity IDs do not change.
 - The username is the one of the login answer (`loginUser.username`), the login name can be an
   e-mail.
 
@@ -163,6 +178,15 @@ the call is answered, it refuses the talk (issue #83). So before a talk session 
 
 Each wait polls every 0.5 s for at most 5 s (`CALL_STATE_POLL`, `CALL_STATE_TIMEOUT`). A timeout
 fails the talk, the next try is allowed after `TALK_RETRY_DELAY`.
+
+A talk from Home Assistant is no ring. Seen on a DS-KH6320-WTE1/EU: about 0.3 s after the talk session
+opens, the caller info reports `ring`, then `onCall` 3 s later and idle after the talk ends. The
+sensor would take it for a ring: the ring event and the user's ring automations (notification) would
+fire although nobody rang. So `_talk()` sends `SIGNAL_TALK` (serial, active) while the session is open,
+and `CallStatusSensor._set_status()` turns a `ringing` into `call in progress` while a talk is open.
+The device reported the ring only right after the session opened, never after it closed, so there is
+no grace period: a ring right after the talk is a real one. A real ring during a talk is not
+expected: the door station accepts a talk only when idle. Test: `test_ring_during_a_talk_from_home_assistant_is_no_ring`.
 
 Only devices with `support_talk` 1 (full duplex) get the talk button. Value 3 (push to talk) needs
 other commands and is not implemented.

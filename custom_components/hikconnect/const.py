@@ -15,3 +15,6 @@ DEFAULT_USE_PUSH = True
 SIGNAL_RING = f"{DOMAIN}_ring"
 # serial of a device and whether a call push proved that its calls are pushed (CallStatusSensor)
 SIGNAL_PUSH_CONFIRMED = f"{DOMAIN}_push_confirmed"
+# serial of a device and whether a talk session from Home Assistant is open (camera.py); the
+# device reports such a talk as a ring first (CallStatusSensor)
+SIGNAL_TALK = f"{DOMAIN}_talk"
