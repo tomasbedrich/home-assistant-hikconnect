@@ -11,6 +11,9 @@ DEFAULT_INDOOR_STATION_SCAN_INTERVAL_SECONDS = 30
 # Push messages instead of polling the call status (issue #86)
 DEFAULT_USE_PUSH = True
 
+# How often to poll the call status while the device is not proven to be pushed
+DEFAULT_CALL_STATUS_SCAN_INTERVAL_SECONDS = 3
+
 # serial and channel of a device whose call status became "ringing", by a push or a poll
 SIGNAL_RING = f"{DOMAIN}_ring"
 # serial of a device and whether a call push proved that its calls are pushed (CallStatusSensor)

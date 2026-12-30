@@ -127,6 +127,9 @@ async def test_camera(hass: HomeAssistant):
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert "verification_code" in [str(k) for k in result["data_schema"].schema]
+    assert "call_status_scan_interval_seconds" in [
+        str(k) for k in result["data_schema"].schema
+    ]
 
 
 async def _no_response(*args, **kwargs):
