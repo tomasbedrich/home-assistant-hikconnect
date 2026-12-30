@@ -14,6 +14,7 @@ from homeassistant.helpers.update_coordinator import (
 )
 
 from .const import DOMAIN
+from .session import call_with_relogin
 
 DOOR_LATCH_UNLOCKED_FOR = 5  # seconds
 
@@ -86,12 +87,18 @@ class Lock(CoordinatorEntity, LockEntity):
 
     async def async_unlock(self, **kwargs):
         try:
-            await self._api.unlock(
-                self._device_info["serial"],
-                self._camera_info["channel_number"],
-                self._lock_index,
-                isapi=self._device_info.get("isapi", False),
+            await call_with_relogin(
+                self.hass,
+                lambda: self._api.unlock(
+                    self._device_info["serial"],
+                    self._camera_info["channel_number"],
+                    self._lock_index,
+                    isapi=self._device_info.get("isapi", False),
+                ),
+                f"Unlock {self.name}",
             )
+        except HomeAssistantError:
+            raise
         except Exception as exc:
             # The device (or Hik-Connect's cloud relay to it) can reject an unlock
             # command while still assuming everything is fine below - don't report a

@@ -12,6 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import DOMAIN
 from .coordinator import RelayCoordinator, add_when_available
 from .push import SIGNAL_CALL_ENDED
+from .session import call_with_relogin
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -68,7 +69,13 @@ class AnswerCallButton(ButtonEntity):
 
     async def async_press(self) -> None:
         try:
-            await self._api.answer_call(self._device_info["serial"], **call_target(self._device_info))
+            await call_with_relogin(
+                self.hass,
+                lambda: self._api.answer_call(
+                    self._device_info["serial"], **call_target(self._device_info)
+                ),
+                f"Answer call on {self._device_info['name']}",
+            )
         except CallError as exc:
             raise HomeAssistantError(f"{self.name} failed: {exc}") from exc
 
@@ -104,7 +111,11 @@ class CancelCallButton(ButtonEntity):
 
     async def async_press(self) -> None:
         try:
-            await end_call(self.hass, self._api, self._device_info, hangup=False)
+            await call_with_relogin(
+                self.hass,
+                lambda: end_call(self.hass, self._api, self._device_info, hangup=False),
+                f"Cancel call on {self._device_info['name']}",
+            )
         except CallError as exc:
             raise HomeAssistantError(f"{self.name} failed: {exc}") from exc
 
@@ -140,7 +151,11 @@ class HangupCallButton(ButtonEntity):
 
     async def async_press(self) -> None:
         try:
-            await end_call(self.hass, self._api, self._device_info, hangup=True)
+            await call_with_relogin(
+                self.hass,
+                lambda: end_call(self.hass, self._api, self._device_info, hangup=True),
+                f"Hangup call on {self._device_info['name']}",
+            )
         except CallError as exc:
             raise HomeAssistantError(f"{self.name} failed: {exc}") from exc
 
