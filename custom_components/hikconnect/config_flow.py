@@ -9,6 +9,7 @@ from homeassistant import config_entries, core
 from homeassistant.core import callback
 
 from .const import (
+    DEFAULT_CALL_STATUS_SCAN_INTERVAL_SECONDS,
     DEFAULT_INDOOR_STATION_SCAN_INTERVAL_SECONDS,
     DEFAULT_USE_PUSH,
     DEFAULT_SCAN_INTERVAL_MINUTES,
@@ -153,6 +154,13 @@ class OptionsFlowHandler(config_entries.OptionsFlowWithReload):
                         DEFAULT_INDOOR_STATION_SCAN_INTERVAL_SECONDS,
                     ),
                 ): vol.All(int, vol.Range(min=10, max=3600)),
+                vol.Required(
+                    "call_status_scan_interval_seconds",
+                    default=self.config_entry.options.get(
+                        "call_status_scan_interval_seconds",
+                        DEFAULT_CALL_STATUS_SCAN_INTERVAL_SECONDS,
+                    ),
+                ): vol.All(int, vol.Range(min=1, max=3600)),
                 vol.Required(
                     "use_push",
                     default=self.config_entry.options.get("use_push", DEFAULT_USE_PUSH),

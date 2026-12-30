@@ -250,3 +250,21 @@ async def test_push_state_in_config_entry(hass: HomeAssistant, hass_storage):
     api.push.call_args.args[2]({"device_id": "new"})
     assert entry.data["push"] == {"device_id": "new"}
     assert entry.data["username"] == "u"
+
+
+async def test_call_status_scan_interval_option(hass: HomeAssistant):
+    api = _api()
+    await _setup(hass, api, use_push=False, call_status_scan_interval_seconds=60)
+    polls = api.get_call_status.await_count
+    await _tick(hass, 10)
+    assert api.get_call_status.await_count == polls, "the default 3 s poll is replaced by the option"
+    await _tick(hass, 61)
+    assert api.get_call_status.await_count == polls + 1
+
+
+async def test_call_status_scan_interval_default(hass: HomeAssistant):
+    api = _api()
+    await _setup(hass, api, use_push=False)
+    polls = api.get_call_status.await_count
+    await _tick(hass, 4)
+    assert api.get_call_status.await_count == polls + 1

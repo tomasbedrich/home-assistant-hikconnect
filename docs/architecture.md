@@ -55,10 +55,15 @@ stateDiagram-v2
     }
 ```
 
-- **Polling** runs every 3 s (`SCAN_INTERVAL`) and calls `HikConnect.get_call_status()`. Until the
-  push is confirmed, the state and the caller info attributes are taken from the answer, like in
-  3.4.2. A failed or timed out poll makes the sensor unavailable. The timeout is 2 s:
-  `SCAN_INTERVAL_TIMEOUT` is 2.8 s, but the code passes its `.seconds`, which is the integer 2.
+- **Polling** runs every `call_status_scan_interval_seconds` (option of the integration, default
+  3 s via `DEFAULT_CALL_STATUS_SCAN_INTERVAL_SECONDS`) and calls `HikConnect.get_call_status()`.
+  The sensor schedules the polls itself (`async_track_time_interval` in `async_added_to_hass`,
+  `_attr_should_poll = False`), because the option differs per config entry, while the scan
+  interval of a platform is module-wide. Until the push is confirmed, the state and the caller
+  info attributes are taken from the answer, like in 3.4.2. A failed or timed out poll makes the
+  sensor unavailable. The timeout is 2 s: `SCAN_INTERVAL_TIMEOUT` is 2.8 s, but the code passes its
+  `.seconds`, which is the integer 2. A longer interval is the workaround for devices whose
+  cloud throttles commands for about a minute after a long period of 3 s polls.
 - **A connected push is no proof.** In issue #90 the push connected, the sensor stopped polling in
   3.5.0, and a real ring brought no push: the cloud does not deliver the calls of every device to
   every client (the "Receive Call from Doorbell" switch of the app, the registration lost after a
@@ -85,7 +90,7 @@ of the type `call` with the serial of the device are used.
 | Hang-up push (ext `3,4` / `3,20`, or type 14 state 3) | `idle` | cleared |
 | `SIGNAL_CALL_ENDED` for the device | `idle` | cleared |
 
-A device which is not idle is polled every 3 s also with a confirmed push. The answer of such a
+A device which is not idle is polled at the call status interval also with a confirmed push. The answer of such a
 poll **never sets `ringing`**: devices can keep reporting the ring after the call ended
 (issue #86). It sets `idle` (a lost hang-up push, or an answered call, whose end no push tells) or
 `call in progress` (answered elsewhere). If the state is `ringing` and the poll says `ringing`, only
@@ -93,7 +98,7 @@ the caller info attributes are taken.
 
 - **The caller info comes from the poll.** The app reads it once for its ring page
   (`RingLivePlayActivity.mb()`); the integration polls a ringing device anyway, so it takes the
-  attributes from those polls, at most 3 s after the ring.
+  attributes from those polls, at most one call status interval after the ring.
 - **A hang-up push needs no request.** The device is idle and confirmed, so it is not polled; a read
   at that moment could turn the state back to `ringing` (issue #86).
 - **An answered call is polled for its end.** No push ends an answered call: in a tester's log of
