@@ -1,6 +1,8 @@
+import asyncio
 import logging
 
 from hikconnect.api import HikConnect
+from hikconnect.exceptions import UnlockError
 from hikconnect.redact import redact_error
 from homeassistant.components.lock import LockEntity
 from homeassistant.config_entries import ConfigEntry
@@ -16,6 +18,12 @@ from homeassistant.helpers.update_coordinator import (
 from .const import DOMAIN
 
 DOOR_LATCH_UNLOCKED_FOR = 5  # seconds
+
+# The cloud relay can reject an unlock command while the device has a transient
+# connectivity problem (e.g. "device network abnormal", meta.code 2009). Re-send
+# the same command a few times before reporting a failure.
+_UNLOCK_ATTEMPTS = 3
+_UNLOCK_RETRY_DELAY_SECONDS = 8
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -88,14 +96,41 @@ class Lock(CoordinatorEntity, LockEntity):
         self._is_locked = True
         self.async_write_ha_state()
 
+    async def _unlock_once(self) -> None:
+        await self._api.unlock(
+            self._device_info["serial"],
+            self._camera_info["channel_number"],
+            self._lock_index,
+            isapi=self._device_info.get("isapi", False),
+        )
+
+    async def _unlock_with_retry(self) -> None:
+        """Retry an explicitly rejected unlock a few times.
+
+        Only UnlockError is retried: the library raises it when the device or the
+        cloud relay rejected the command, so the command was not executed. Network
+        errors and timeouts are not retried, because the command may have reached
+        the device and a retry could open the door twice.
+        """
+        for attempt in range(1, _UNLOCK_ATTEMPTS + 1):
+            try:
+                await self._unlock_once()
+                return
+            except UnlockError as exc:
+                if attempt >= _UNLOCK_ATTEMPTS:
+                    raise
+                _LOGGER.warning(
+                    "Unlock rejected (%s); retrying in %d s (%d/%d)",
+                    redact_error(exc),
+                    _UNLOCK_RETRY_DELAY_SECONDS,
+                    attempt,
+                    _UNLOCK_ATTEMPTS - 1,
+                )
+                await asyncio.sleep(_UNLOCK_RETRY_DELAY_SECONDS)
+
     async def async_unlock(self, **kwargs):
         try:
-            await self._api.unlock(
-                self._device_info["serial"],
-                self._camera_info["channel_number"],
-                self._lock_index,
-                isapi=self._device_info.get("isapi", False),
-            )
+            await self._unlock_with_retry()
         except Exception as exc:
             # The device (or Hik-Connect's cloud relay to it) can reject an unlock
             # command while still assuming everything is fine below - don't report a

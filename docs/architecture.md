@@ -437,6 +437,11 @@ Code: `lock.py`; `hikconnect/api.py`, `unlock()`.
 - **The lock state is assumed**, the cloud does not report it. After a successful unlock the
   entity is unlocked for `DOOR_LATCH_UNLOCKED_FOR` (5 s), then locked again. A failed unlock raises
   an error and does not change the state.
+- **A rejected unlock is retried** up to `_UNLOCK_ATTEMPTS` (3) times, `_UNLOCK_RETRY_DELAY_SECONDS`
+  (8 s) apart. Only `UnlockError` is retried: the library raises it when the device or the cloud
+  relay rejected the command (e.g. transient "device network abnormal", meta.code 2009), so it was
+  not executed. Network errors and timeouts are not retried, because the command may have reached
+  the device and a retry could open the door twice.
 
 ## Polled data
 
