@@ -4,7 +4,7 @@ Developer documentation of the mechanisms which are not obvious from one file. I
 integration and the parts of the [`hikconnect` library] it relies on. Each section gives the rule,
 the reason and where the code is.
 
-It describes the state of 3.5.4. Keep it current: a change of anything described here updates this file in the same commit, see
+It describes the state of 3.5.5. Keep it current: a change of anything described here updates this file in the same commit, see
 [AGENTS.md](../AGENTS.md).
 
 - "The app" is the official Hik-Connect Android app 7.0.220.1028, decompiled with jadx. Classes are
@@ -242,7 +242,8 @@ stream.
   packets, otherwise the decryption is shifted by one byte. The app player does the same
   (`hik_rtp_process_payload_h264`, disassembly).
 - H.265 has no such header. Neither have NAL units too short to be encrypted: a single NAL unit
-  packet of at most 16 bytes is kept whole.
+  packet of at most 16 bytes is kept whole. Some NVRs repeat the header of a short SPS or PPS too,
+  there one is dropped (hikconnect#60).
 - A tester confirmed encryption type `0x2` with the header dropped: the picture is clean (#85).
 
 ### Verification code check
@@ -444,6 +445,9 @@ Code: `__init__.py`, `async_update()`; `coordinator.py`.
 - **Devices, cameras and areas** are read by one coordinator every `scan_interval_minutes`
   (30 by default). Each run refreshes the session first if it is valid for less than an hour. Keep
   the interval well under the session lifetime, see issue #27.
+- **The cloud sends at most 8 devices a page**, whatever `limit` asks for, and `offset` counts
+  devices. So `_next_offset()` of the library steps by the devices received. The app asks for 8 and
+  steps by the devices loaded (`DeviceRemoteDataSource`, `DeviceListLoaderUnit`) (hikconnect#58).
 - **Relays, alarm and scene of an indoor station** have a coordinator per device and feature, with
   `indoor_station_scan_interval_seconds` (30 by default). No push message is known for them.
   `IndoorStationCoordinator.execute()` runs a command and then always reads what the device really
