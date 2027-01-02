@@ -479,6 +479,15 @@ Code: `config_flow.py`; `hikconnect/api.py`, `login()`, `get_captcha()`.
 raises `ConfigEntryAuthFailed` on any `LoginError`. A CAPTCHA demanded at that moment cannot be
 answered from Home Assistant.
 
+**Session revoked server-side.** `relogin_if_needed()` reads only the JWT expiration, so a session
+the cloud revoked while the JWT still looks valid causes HTTP 401 until the expiration. The
+coordinator (`__init__.py`) and the entity actions (`call_with_relogin()` in `session.py`) catch a
+401, call `force_relogin()` once and retry once. `force_relogin()` runs `refresh_login()` with a
+single full `login()` fallback. It is serialized by an `asyncio.Lock` and never loops, so it does
+not trip CAPTCHA (code 1015). A failure of the retry is raised (`UpdateFailed`, or
+`HomeAssistantError` for an entity action). The refresh initiated by the push client inside the
+library is not covered by this recovery.
+
 ## Log redaction
 
 Code: `hikconnect/redact.py`. Tests: `tests/test_redact.py` of the library,

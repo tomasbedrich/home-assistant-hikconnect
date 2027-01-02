@@ -66,6 +66,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     except aiohttp.ClientError as e:
         raise ConfigEntryNotReady from e
 
+    # Serializes forced relogins so a coordinator poll and an entity action can
+    # never log in concurrently and trip Hik-Connect CAPTCHA (code 1015).
+    login_lock = asyncio.Lock()
+
+    async def force_relogin() -> None:
+        """Force a fresh login: refresh-first, single full-login fallback.
+
+        Call at most once per failure to avoid tripping CAPTCHA (code 1015).
+        """
+        async with login_lock:
+            try:
+                await api.refresh_login()
+            except (LoginError, aiohttp.ClientError) as e:
+                _LOGGER.info(
+                    "Refresh login failed (%s); falling back to full login", e
+                )
+                await api.login(entry.data["username"], entry.data["password"])
+
     async def relogin_if_needed():
         needed = api.is_refresh_login_needed()
         _LOGGER.debug("Relogin %s needed", ("IS" if needed else "IS NOT"))
@@ -76,58 +94,79 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
                 # TODO add config_flow reauthenticate handler
                 raise ConfigEntryAuthFailed from e
 
+    async def _fetch_devices():
+        """Single pass of the device/camera/area fetch (no relogin, no retry)."""
+        _LOGGER.info("Getting devices")
+        # Skip devices with malformed payload - see #62.
+        devices = []
+        it = api.get_devices()
+        while True:
+            try:
+                device = await it.__anext__()
+            except StopAsyncIteration:
+                break
+            except json.JSONDecodeError as e:
+                _LOGGER.warning("Skipping device with malformed data: %s", e)
+                continue
+            devices.append(device)
+        for device_info in devices:
+            _LOGGER.info("Getting cameras for device: '%s'", mask_serial(device_info["serial"]))
+            cameras = [
+                c
+                async for c in api.get_cameras(device_info["serial"])
+                if _is_real_channel(device_info, c)
+            ]
+            device_info.update({"cameras": cameras})
+
+            _LOGGER.info("Getting areas for device: '%s'", mask_serial(device_info["serial"]))
+            try:
+                areas = [area async for area in api.get_areas(device_info["serial"])]
+                # Enrich each area with its member camera list
+                for area in areas:
+                    group_id = area.get("group_id")
+                    if group_id is not None:
+                        members = await api.get_area(device_info["serial"], group_id)
+                        area["resources"] = members
+            except Exception as exc:  # noqa: BLE001
+                _LOGGER.debug(
+                    "Could not fetch areas for device '%s' (device may not support them): %s",
+                    mask_serial(device_info["serial"]), redact_error(exc)
+                )
+                areas = []
+            device_info["areas"] = areas
+            if areas:
+                _LOGGER.info(
+                    "Found %d area(s) for device '%s'", len(areas), mask_serial(device_info["serial"])
+                )
+            else:
+                _LOGGER.debug(
+                    "No areas found for device '%s' (device may not support area management)",
+                    mask_serial(device_info["serial"]),
+                )
+
+        return devices
+
     async def async_update():
         try:
             await relogin_if_needed()
-            _LOGGER.info("Getting devices")
-            # Skip devices with malformed payload - see #62.
-            devices = []
-            it = api.get_devices()
-            while True:
-                try:
-                    device = await it.__anext__()
-                except StopAsyncIteration:
-                    break
-                except json.JSONDecodeError as e:
-                    _LOGGER.warning("Skipping device with malformed data: %s", e)
-                    continue
-                devices.append(device)
-            for device_info in devices:
-                _LOGGER.info("Getting cameras for device: '%s'", mask_serial(device_info["serial"]))
-                cameras = [
-                    c
-                    async for c in api.get_cameras(device_info["serial"])
-                    if _is_real_channel(device_info, c)
-                ]
-                device_info.update({"cameras": cameras})
-
-                _LOGGER.info("Getting areas for device: '%s'", mask_serial(device_info["serial"]))
-                try:
-                    areas = [area async for area in api.get_areas(device_info["serial"])]
-                    # Enrich each area with its member camera list
-                    for area in areas:
-                        group_id = area.get("group_id")
-                        if group_id is not None:
-                            members = await api.get_area(device_info["serial"], group_id)
-                            area["resources"] = members
-                except Exception as exc:  # noqa: BLE001
-                    _LOGGER.debug(
-                        "Could not fetch areas for device '%s' (device may not support them): %s",
-                        mask_serial(device_info["serial"]), redact_error(exc)
-                    )
-                    areas = []
-                device_info["areas"] = areas
-                if areas:
-                    _LOGGER.info(
-                        "Found %d area(s) for device '%s'", len(areas), mask_serial(device_info["serial"])
-                    )
-                else:
-                    _LOGGER.debug(
-                        "No areas found for device '%s' (device may not support area management)",
-                        mask_serial(device_info["serial"]),
-                    )
-
-            return devices
+            return await _fetch_devices()
+        except aiohttp.ClientResponseError as e:
+            # The Hik-Connect cloud can revoke the session server-side while
+            # the client-side JWT still looks valid -> HTTP 401 on data calls.
+            # Force one fresh login and retry once.
+            if e.status != 401:
+                raise UpdateFailed(redact_error(e)) from e
+            _LOGGER.warning(
+                "Hik-Connect API returned 401 (session revoked server-side); forcing fresh login"
+            )
+            try:
+                await force_relogin()
+            except (LoginError, aiohttp.ClientError) as login_err:
+                raise UpdateFailed(redact_error(login_err)) from login_err
+            try:
+                return await _fetch_devices()
+            except (HikConnectError, aiohttp.ClientError) as retry_err:
+                raise UpdateFailed(redact_error(retry_err)) from retry_err
         except (HikConnectError, aiohttp.ClientError) as e:
             raise UpdateFailed(redact_error(e)) from e
 
@@ -219,6 +258,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     hass.data[DOMAIN] = {
         "api": api,
         "coordinator": coordinator,
+        "force_relogin": force_relogin,
         "relay_coordinators": relay_coordinators,
         "alarm_coordinators": alarm_coordinators,
         "push": push,

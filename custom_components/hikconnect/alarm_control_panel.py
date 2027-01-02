@@ -37,6 +37,7 @@ from homeassistant.helpers.update_coordinator import (
 )
 
 from .const import DOMAIN
+from .session import call_with_relogin
 from .coordinator import AlarmCoordinator, add_when_available
 
 _LOGGER = logging.getLogger(__name__)
@@ -224,7 +225,11 @@ class HikConnectAlarmArea(CoordinatorEntity, AlarmControlPanelEntity):
             "Disarming area groupId=%s on device '%s'",
             group_id, mask_serial(self._device_info["serial"]),
         )
-        await self._api.disarm_area(self._device_info["serial"], group_id)
+        await call_with_relogin(
+            self.hass,
+            lambda: self._api.disarm_area(self._device_info["serial"], group_id),
+            f"Disarm area groupId={group_id}",
+        )
         await self.coordinator.async_request_refresh()
 
     async def async_alarm_arm_away(self, code=None) -> None:
@@ -234,7 +239,11 @@ class HikConnectAlarmArea(CoordinatorEntity, AlarmControlPanelEntity):
             "Arming area groupId=%s on device '%s' (away)",
             group_id, mask_serial(self._device_info["serial"]),
         )
-        await self._api.arm_area(self._device_info["serial"], group_id)
+        await call_with_relogin(
+            self.hass,
+            lambda: self._api.arm_area(self._device_info["serial"], group_id),
+            f"Arm area groupId={group_id} (away)",
+        )
         await self.coordinator.async_request_refresh()
 
     async def async_alarm_arm_home(self, code=None) -> None:
@@ -244,7 +253,11 @@ class HikConnectAlarmArea(CoordinatorEntity, AlarmControlPanelEntity):
             "Arming area groupId=%s on device '%s' (home/silent)",
             group_id, mask_serial(self._device_info["serial"]),
         )
-        await self._api.arm_area_silent(self._device_info["serial"], group_id)
+        await call_with_relogin(
+            self.hass,
+            lambda: self._api.arm_area_silent(self._device_info["serial"], group_id),
+            f"Arm area groupId={group_id} (home/silent)",
+        )
         await self.coordinator.async_request_refresh()
 
 
