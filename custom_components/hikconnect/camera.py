@@ -14,11 +14,12 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import g711
 from .button import call_target, end_call
-from .const import DOMAIN
+from .const import DOMAIN, SIGNAL_TALK
 from .rtsp import RtspServer, parameter_sets
 
 try:
@@ -293,8 +294,12 @@ class HikConnectCamera(Camera):
         received = chunks = dropped = 0
         failed = True
         device_audio = None
+        talking = False
         try:
             await self._end_ringing()
+            # the device reports the talk as a ring first, the call status sensor must not take it for one
+            talking = True
+            async_dispatcher_send(self.hass, SIGNAL_TALK, self._device_info["serial"], True)
             async with self._api.talk(
                 self._device_info["serial"], self._camera_info["channel_number"]
             ) as session:
@@ -341,6 +346,8 @@ class HikConnectCamera(Camera):
         except (HikConnectError, aiohttp.ClientError, OSError, TimeoutError) as exc:
             _LOGGER.warning("Talk to %s failed: %s", self.name, redact_error(exc))
         finally:
+            if talking:
+                async_dispatcher_send(self.hass, SIGNAL_TALK, self._device_info["serial"], False)
             if device_audio:
                 device_audio.cancel()
             if self._talk_queue is queue:

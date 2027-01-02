@@ -2,6 +2,7 @@ import logging
 
 from hikconnect.api import HikConnect
 from hikconnect.exceptions import CallError
+from hikconnect.redact import mask_serial, redact_error
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -14,6 +15,10 @@ from .coordinator import RelayCoordinator, add_when_available
 from .push import SIGNAL_CALL_ENDED
 
 _LOGGER = logging.getLogger(__name__)
+
+# What a device answers to hang up or reject when no call is running: "noRequest", which the library
+# words as "no call in progress", see docs/architecture.md
+NO_CALL_TO_END = ("no call in progress",)
 
 
 async def async_setup_entry(
@@ -52,14 +57,30 @@ def call_target(device_info: dict) -> dict:
 async def end_call(hass: HomeAssistant, api: HikConnect, device_info: dict, hangup: bool) -> None:
     """Hang up or reject, no push ends a call this client ended."""
     operation = api.hangup_call if hangup else api.cancel_call
-    await operation(device_info["serial"], **call_target(device_info))
+    try:
+        await operation(device_info["serial"], **call_target(device_info))
+    except CallError as exc:
+        # There is no call to end, e.g. the device ended it itself after the door was opened. That is
+        # the wanted state, so clear the call status instead of failing every press.
+        if not any(reason in str(exc) for reason in NO_CALL_TO_END):
+            raise
+        _LOGGER.debug("No call to end on %s, treating it as ended: %s", mask_serial(device_info["serial"]), redact_error(exc))
     async_dispatcher_send(hass, SIGNAL_CALL_ENDED, device_info["serial"])
+
+
+def call_failed(exc: Exception) -> HomeAssistantError:
+    return HomeAssistantError(
+        translation_domain=DOMAIN, translation_key="call_failed", translation_placeholders={"error": redact_error(exc)}
+    )
 
 
 class AnswerCallButton(ButtonEntity):
     """
     Represents a answer call operation of an indoor station.
     """
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "answer_call"
 
     def __init__(self, api: HikConnect, device_info: dict):
         super().__init__()
@@ -70,11 +91,7 @@ class AnswerCallButton(ButtonEntity):
         try:
             await self._api.answer_call(self._device_info["serial"], **call_target(self._device_info))
         except CallError as exc:
-            raise HomeAssistantError(f"{self.name} failed: {exc}") from exc
-
-    @property
-    def name(self):
-        return f"{self._device_info['name']} answer call"  # TODO translate?
+            raise call_failed(exc) from exc
 
     @property
     def unique_id(self):
@@ -97,6 +114,9 @@ class CancelCallButton(ButtonEntity):
     Represents a cancel call operation of an indoor station.
     """
 
+    _attr_has_entity_name = True
+    _attr_translation_key = "cancel_call"
+
     def __init__(self, api: HikConnect, device_info: dict):
         super().__init__()
         self._api = api
@@ -106,11 +126,7 @@ class CancelCallButton(ButtonEntity):
         try:
             await end_call(self.hass, self._api, self._device_info, hangup=False)
         except CallError as exc:
-            raise HomeAssistantError(f"{self.name} failed: {exc}") from exc
-
-    @property
-    def name(self):
-        return f"{self._device_info['name']} cancel call"  # TODO translate?
+            raise call_failed(exc) from exc
 
     @property
     def unique_id(self):
@@ -133,6 +149,9 @@ class HangupCallButton(ButtonEntity):
     Represents a hangup call operation of an indoor station.
     """
 
+    _attr_has_entity_name = True
+    _attr_translation_key = "hangup_call"
+
     def __init__(self, api: HikConnect, device_info: dict):
         super().__init__()
         self._api = api
@@ -142,11 +161,7 @@ class HangupCallButton(ButtonEntity):
         try:
             await end_call(self.hass, self._api, self._device_info, hangup=True)
         except CallError as exc:
-            raise HomeAssistantError(f"{self.name} failed: {exc}") from exc
-
-    @property
-    def name(self):
-        return f"{self._device_info['name']} hangup call"  # TODO translate?
+            raise call_failed(exc) from exc
 
     @property
     def unique_id(self):

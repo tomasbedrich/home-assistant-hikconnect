@@ -16,5 +16,23 @@
     "abort": {
       "already_configured": "Już skonfigurowano dla tej nazwy użytkownika."
     }
+  },
+  "entity": {
+    "button": {
+      "answer_call": {
+        "name": "Odbierz połączenie"
+      },
+      "cancel_call": {
+        "name": "Odrzuć połączenie"
+      },
+      "hangup_call": {
+        "name": "Rozłącz"
+      }
+    }
+  },
+  "exceptions": {
+    "call_failed": {
+      "message": "Operacja na połączeniu nie powiodła się: {error}"
+    }
   }
 }
