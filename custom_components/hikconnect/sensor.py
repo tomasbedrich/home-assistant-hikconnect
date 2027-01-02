@@ -68,6 +68,9 @@ class CallStatusSensor(SensorEntity):
     Represents a call status of an indoor station.
     """
 
+    _attr_has_entity_name = True
+    _attr_translation_key = "call_status"
+
     def __init__(self, api: HikConnect, device_info: dict, push=None):
         super().__init__()
         self._api = api
@@ -184,10 +187,6 @@ class CallStatusSensor(SensorEntity):
             return None
 
     @property
-    def name(self):
-        return f"{self._device_info['name']} call status"  # TODO translate?
-
-    @property
     def unique_id(self):
         return "-".join((DOMAIN, self._device_info["id"], "call-status"))
 
@@ -216,8 +215,8 @@ class _DeviceFieldSensor(CoordinatorEntity, SensorEntity):
     _field: str = ""
     _suffix: str = ""
     _icon: str = ""
-    _name_suffix: str = ""
 
+    _attr_has_entity_name = True
     # Diagnostic, off by default.
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default = False
@@ -233,11 +232,6 @@ class _DeviceFieldSensor(CoordinatorEntity, SensorEntity):
             if device.get("id") == self._device_id:
                 return device
         return {}
-
-    @property
-    def name(self):
-        name = self._device_info_data.get("name") or self._device_id
-        return f"{name} {self._name_suffix}"
 
     @property
     def native_value(self):
@@ -264,7 +258,7 @@ class LocalIpSensor(_DeviceFieldSensor):
     _field = "local_ip"
     _suffix = "local-ip"
     _icon = "mdi:ip-network"
-    _name_suffix = "local IP"
+    _attr_translation_key = "local_ip"
 
 
 class WanIpSensor(_DeviceFieldSensor):
@@ -273,7 +267,7 @@ class WanIpSensor(_DeviceFieldSensor):
     _field = "wan_ip"
     _suffix = "wan-ip"
     _icon = "mdi:wan"
-    _name_suffix = "WAN IP"
+    _attr_translation_key = "wan_ip"
 
 
 class WifiSignalSensor(_DeviceFieldSensor):
@@ -282,7 +276,7 @@ class WifiSignalSensor(_DeviceFieldSensor):
     _field = "wifi_signal"
     _suffix = "wifi-signal"
     _icon = "mdi:wifi-strength-3"
-    _name_suffix = "WiFi signal"
+    _attr_translation_key = "wifi_signal"
 
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_state_class = SensorStateClass.MEASUREMENT

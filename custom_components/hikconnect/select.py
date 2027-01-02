@@ -31,7 +31,7 @@ class SceneSelect(CoordinatorEntity[AlarmCoordinator], SelectEntity):
     """
 
     _attr_has_entity_name = True
-    _attr_name = "Scene"
+    _attr_translation_key = "scene"
     _attr_icon = "mdi:home-switch"
     _attr_options = list(SCENES.values())
 

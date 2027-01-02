@@ -52,6 +52,22 @@
     }
   },
   "entity": {
+    "alarm_control_panel": {
+      "alarm": {
+        "name": "Alarm"
+      }
+    },
+    "binary_sensor": {
+      "online": {
+        "name": "Online"
+      },
+      "push": {
+        "name": "Push"
+      },
+      "update_available": {
+        "name": "Update available"
+      }
+    },
     "button": {
       "answer_call": {
         "name": "Answer call"
@@ -61,12 +77,99 @@
       },
       "hangup_call": {
         "name": "Hangup call"
+      },
+      "relay": {
+        "name": "Relay {number}"
+      }
+    },
+    "event": {
+      "alarm": {
+        "name": "Alarm",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "armed": "Armed",
+              "call": "Call",
+              "call_answered": "Call answered",
+              "call_not_answered": "Call not answered",
+              "disarmed": "Disarmed",
+              "door_contact": "Door contact",
+              "door_open": "Door open",
+              "door_open_abnormal": "Door opened abnormally",
+              "doorbell": "Doorbell",
+              "face": "Face",
+              "gas": "Gas",
+              "intrusion": "Intrusion",
+              "line_crossing": "Line crossing",
+              "lock_close": "Lock closed",
+              "lock_open": "Lock opened",
+              "motion": "Motion",
+              "offline": "Offline",
+              "other": "Other",
+              "panic": "Panic button",
+              "pir": "PIR",
+              "region_entrance": "Region entrance",
+              "smoke": "Smoke",
+              "stay_armed": "Armed (stay)",
+              "tamper": "Tamper",
+              "water": "Water",
+              "zone_alarm": "Zone alarm"
+            }
+          }
+        }
+      },
+      "ring": {
+        "name": "Ring"
+      }
+    },
+    "lock": {
+      "lock": {
+        "name": "Lock"
+      },
+      "lock_number": {
+        "name": "Lock {number}"
+      }
+    },
+    "select": {
+      "scene": {
+        "name": "Scene"
+      }
+    },
+    "sensor": {
+      "call_status": {
+        "name": "Call status"
+      },
+      "local_ip": {
+        "name": "Local IP"
+      },
+      "wan_ip": {
+        "name": "WAN IP"
+      },
+      "wifi_signal": {
+        "name": "WiFi signal"
+      }
+    },
+    "switch": {
+      "relay": {
+        "name": "Relay {number}"
       }
     }
   },
   "exceptions": {
+    "action_failed": {
+      "message": "{action} failed: {error}"
+    },
+    "alarm_failed": {
+      "message": "Failed to control alarm of {name}: {error}"
+    },
     "call_failed": {
       "message": "The call operation failed: {error}"
+    },
+    "relays_failed": {
+      "message": "Failed to control relays of {name}: {error}"
+    },
+    "unlock_failed": {
+      "message": "Failed to unlock {name}: {error}"
     }
   }
 }

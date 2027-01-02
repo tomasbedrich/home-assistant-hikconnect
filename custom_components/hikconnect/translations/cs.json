@@ -1,0 +1,265 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Přihlášení k Hik-Connect",
+        "data": {
+          "username": "Uživatelské jméno",
+          "password": "Heslo",
+          "base_url": "URL API Hik-Connect"
+        }
+      },
+      "captcha": {
+        "title": "CAPTCHA",
+        "description": "{captcha}",
+        "data": {
+          "captcha": "Kód CAPTCHA"
+        }
+      }
+    },
+    "error": {
+      "login_failed": "Přihlášení se nezdařilo. Uživatelské jméno nebo heslo může být nesprávné. Zkuste se přihlásit v oficiální aplikaci Hik-Connect.",
+      "unknown": "Neznámá chyba.",
+      "invalid_base_url": "URL musí být ve tvaru: http(s)://example.com",
+      "captcha_required": "Zadejte kód z obrázku.",
+      "captcha_failed": "Nesprávný kód CAPTCHA, zkuste nový obrázek."
+    },
+    "abort": {
+      "already_configured": "Toto uživatelské jméno je již nastaveno."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Možnosti Hik-Connect",
+        "data": {
+          "scan_interval_minutes": "Interval aktualizace (minuty)",
+          "indoor_station_scan_interval_seconds": "Interval aktualizace vnitřní stanice (sekundy)",
+          "verification_code": "Ověřovací kód zařízení",
+          "use_push": "Používat push zprávy"
+        },
+        "description": "Jak často načítat z cloudu Hik-Connect stav zařízení, kamer a oblastí (5–60 minut).",
+        "data_description": {
+          "indoor_station_scan_interval_seconds": "Jak často načítat alarm, scénu a relé vnitřních stanic (10–3600 sekund). Změny provedené přímo na vnitřní stanici se v Home Assistantu projeví až po této době.",
+          "verification_code": "Potřebný jen pro zařízení se zapnutým šifrováním obrazu a videa. Je vytištěný na štítku zařízení (obvykle 6 velkých písmen).",
+          "use_push": "Zvonění a alarmy přicházejí z cloudu okamžitě, stav hovoru se nemusí načítat každé 3 sekundy. Pokud se některá zvonění ztrácejí, vypněte to."
+        }
+      },
+      "devices": {
+        "title": "Ověřovací kód pro jednotlivá zařízení",
+        "description": "Ponechte prázdné, pokud se má použít ověřovací kód z předchozího kroku. Pole jsou pojmenovaná sériovým číslem zařízení:\n{devices}"
+      }
+    }
+  },
+  "entity": {
+    "alarm_control_panel": {
+      "alarm": {
+        "name": "Alarm"
+      }
+    },
+    "binary_sensor": {
+      "online": {
+        "name": "Online"
+      },
+      "push": {
+        "name": "Push"
+      },
+      "update_available": {
+        "name": "Dostupná aktualizace"
+      }
+    },
+    "button": {
+      "answer_call": {
+        "name": "Přijmout hovor"
+      },
+      "cancel_call": {
+        "name": "Odmítnout hovor"
+      },
+      "hangup_call": {
+        "name": "Zavěsit"
+      },
+      "relay": {
+        "name": "Relé {number}"
+      }
+    },
+    "event": {
+      "alarm": {
+        "name": "Alarm",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "armed": "Zabezpečeno",
+              "call": "Hovor",
+              "call_answered": "Hovor přijat",
+              "call_not_answered": "Zmeškaný hovor",
+              "disarmed": "Odbezpečeno",
+              "door_contact": "Dveřní kontakt",
+              "door_open": "Otevřené dveře",
+              "door_open_abnormal": "Neobvyklé otevření dveří",
+              "doorbell": "Zvonek",
+              "face": "Obličej",
+              "gas": "Plyn",
+              "intrusion": "Narušení",
+              "line_crossing": "Překročení čáry",
+              "lock_close": "Zámek zavřen",
+              "lock_open": "Zámek otevřen",
+              "motion": "Pohyb",
+              "offline": "Offline",
+              "other": "Jiné",
+              "panic": "Tísňové tlačítko",
+              "pir": "PIR čidlo",
+              "region_entrance": "Vstup do oblasti",
+              "smoke": "Kouř",
+              "stay_armed": "Zabezpečeno (doma)",
+              "tamper": "Sabotáž",
+              "water": "Voda",
+              "zone_alarm": "Alarm zóny"
+            }
+          }
+        }
+      },
+      "ring": {
+        "name": "Zvonění"
+      }
+    },
+    "lock": {
+      "lock": {
+        "name": "Zámek"
+      },
+      "lock_number": {
+        "name": "Zámek {number}"
+      }
+    },
+    "select": {
+      "scene": {
+        "name": "Scéna"
+      }
+    },
+    "sensor": {
+      "call_status": {
+        "name": "Stav hovoru"
+      },
+      "local_ip": {
+        "name": "Lokální IP"
+      },
+      "wan_ip": {
+        "name": "Veřejná IP"
+      },
+      "wifi_signal": {
+        "name": "Signál Wi-Fi"
+      }
+    },
+    "switch": {
+      "relay": {
+        "name": "Relé {number}"
+      }
+    }
+  },
+  "exceptions": {
+    "action_failed": {
+      "message": "Akce {action} selhala: {error}"
+    },
+    "alarm_failed": {
+      "message": "Ovládání alarmu zařízení {name} selhalo: {error}"
+    },
+    "call_failed": {
+      "message": "Operace s hovorem selhala: {error}"
+    },
+    "relays_failed": {
+      "message": "Ovládání relé zařízení {name} selhalo: {error}"
+    },
+    "unlock_failed": {
+      "message": "Odemknutí {name} selhalo: {error}"
+    }
+  },
+  "services": {
+    "create_area": {
+      "name": "Vytvořit oblast",
+      "description": "Vytvoří novou oblast (skupinu) v NVR.",
+      "fields": {
+        "device_serial": {
+          "name": "Sériové číslo zařízení",
+          "description": "Sériové číslo NVR nebo jiného zařízení."
+        },
+        "group_name": {
+          "name": "Název oblasti",
+          "description": "Název nové oblasti."
+        },
+        "resource_ids": {
+          "name": "ID kamer",
+          "description": "Seznam ID kamer, které mají do oblasti patřit."
+        }
+      }
+    },
+    "delete_area": {
+      "name": "Smazat oblast",
+      "description": "Smaže existující oblast (skupinu) v NVR.",
+      "fields": {
+        "device_serial": {
+          "name": "Sériové číslo zařízení",
+          "description": "Sériové číslo NVR nebo jiného zařízení."
+        },
+        "group_id": {
+          "name": "ID oblasti",
+          "description": "Číselné ID oblasti."
+        }
+      }
+    },
+    "update_area": {
+      "name": "Upravit oblast",
+      "description": "Upraví kamery existující oblasti v NVR. Oblast se smaže a vytvoří znovu s novými kamerami, takže dostane nové ID.",
+      "fields": {
+        "device_serial": {
+          "name": "Sériové číslo zařízení",
+          "description": "Sériové číslo NVR nebo jiného zařízení."
+        },
+        "group_id": {
+          "name": "ID oblasti",
+          "description": "Číselné ID oblasti."
+        },
+        "group_name": {
+          "name": "Název oblasti",
+          "description": "Název oblasti (stávající nebo nový)."
+        },
+        "resource_ids": {
+          "name": "ID kamer",
+          "description": "Úplný seznam ID kamer, které mají do oblasti patřit."
+        }
+      }
+    },
+    "list_areas": {
+      "name": "Vypsat oblasti",
+      "description": "Vrátí seznam všech oblastí zařízení.",
+      "fields": {
+        "device_serial": {
+          "name": "Sériové číslo zařízení",
+          "description": "Sériové číslo NVR nebo jiného zařízení."
+        }
+      }
+    },
+    "get_area_details": {
+      "name": "Zobrazit detail oblasti",
+      "description": "Vrátí kamery, které patří do dané oblasti.",
+      "fields": {
+        "device_serial": {
+          "name": "Sériové číslo zařízení",
+          "description": "Sériové číslo NVR nebo jiného zařízení."
+        },
+        "group_id": {
+          "name": "ID oblasti",
+          "description": "Číselné ID oblasti."
+        }
+      }
+    },
+    "list_cameras": {
+      "name": "Vypsat kamery",
+      "description": "Vrátí seznam všech kamer zařízení.",
+      "fields": {
+        "device_serial": {
+          "name": "Sériové číslo zařízení",
+          "description": "Sériové číslo NVR nebo jiného zařízení."
+        }
+      }
+    }
+  }
+}

@@ -37,12 +37,12 @@ async def async_setup_entry(
 class _CoordinatorBinarySensor(CoordinatorEntity, BinarySensorEntity):
     """Common boilerplate for Hik-Connect diagnostic binary sensors."""
 
+    _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default = False
 
     _field: str = ""
     _suffix: str = ""
-    _name_suffix: str = ""
 
     def __init__(self, coordinator: DataUpdateCoordinator, device_id: str):
         super().__init__(coordinator)
@@ -55,11 +55,6 @@ class _CoordinatorBinarySensor(CoordinatorEntity, BinarySensorEntity):
             if device.get("id") == self._device_id:
                 return device
         return {}
-
-    @property
-    def name(self):
-        name = self._device_info_data.get("name") or self._device_id
-        return f"{name} {self._name_suffix}"
 
     @property
     def is_on(self) -> bool:
@@ -85,7 +80,7 @@ class ConnectivitySensor(_CoordinatorBinarySensor):
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _field = "is_online"
     _suffix = "online"
-    _name_suffix = "online"
+    _attr_translation_key = "online"
 
 
 class UpdateAvailableSensor(_CoordinatorBinarySensor):
@@ -94,12 +89,14 @@ class UpdateAvailableSensor(_CoordinatorBinarySensor):
     _attr_device_class = BinarySensorDeviceClass.UPDATE
     _field = "update_available"
     _suffix = "update-available"
-    _name_suffix = "update available"
+    _attr_translation_key = "update_available"
 
 
 class PushConfirmedSensor(BinarySensorEntity):
     """On while a call push proved that the calls of the device are pushed, the call status is not polled."""
 
+    _attr_has_entity_name = True
+    _attr_translation_key = "push"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default = False
     _attr_should_poll = False
@@ -107,7 +104,6 @@ class PushConfirmedSensor(BinarySensorEntity):
 
     def __init__(self, device_info: dict):
         self._serial = device_info["serial"]
-        self._attr_name = f"{device_info['name']} push"
         self._attr_unique_id = "-".join((DOMAIN, device_info["id"], "push"))
         self._attr_device_info = {"identifiers": {(DOMAIN, device_info["id"])}}
 

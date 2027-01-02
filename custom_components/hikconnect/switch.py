@@ -32,14 +32,17 @@ class RelaySwitch(CoordinatorEntity[RelayCoordinator], SwitchEntity):
 
     _attr_has_entity_name = True
     _attr_icon = "mdi:electric-switch"
+    _attr_translation_key = "relay"
 
     def __init__(self, coordinator: RelayCoordinator, relay_id: int) -> None:
         super().__init__(coordinator)
         self._relay_id = relay_id
+        self._attr_translation_placeholders = {"number": str(relay_id + 1)}
         device_id = coordinator.device_info["id"]
         self._attr_unique_id = f"{DOMAIN}-{device_id}-relay-{relay_id}"
         self._attr_device_info = {"identifiers": {(DOMAIN, device_id)}}
-        self._attr_name = coordinator.data[relay_id]["name"] or f"Relay {relay_id + 1}"
+        if name := coordinator.data[relay_id]["name"]:
+            self._attr_name = name
 
     @property
     def available(self) -> bool:

@@ -256,7 +256,7 @@ class IndoorStationAlarm(CoordinatorEntity[AlarmCoordinator], AlarmControlPanelE
     """
 
     _attr_has_entity_name = True
-    _attr_name = "Alarm"
+    _attr_translation_key = "alarm"
     _attr_code_arm_required = False
     _attr_supported_features = AlarmControlPanelEntityFeature.ARM_AWAY
 

@@ -159,9 +159,11 @@ like in the app:
   a talk session opened from Home Assistant runs: it reports `onCall`, so there is a call, it just
   can't be hung up (it ends by itself when the talk closes). Treating it as ended would show `idle`
   during the talk and hide the failed hang up.
-- **The names of the buttons are translated** (`entity.button.*` in `translations/*.json`, keys
-  `answer_call`, `cancel_call`, `hangup_call`). The English names are the same as before (apart from
-  the capital letter), so the entity IDs do not change.
+- **The names of the entities are translated** (`entity.*` in `translations/*.json`). The English
+  names are the same as before (apart from capital letters), so the entity IDs do not change. Home
+  Assistant derives the IDs of new entities from its language, registered entities keep theirs. The
+  call status states and the scene options stay in English: they are a public API and Home Assistant
+  translates only lowercase keys without spaces.
 - The username is the one of the login answer (`loginUser.username`), the login name can be an
   e-mail.
 

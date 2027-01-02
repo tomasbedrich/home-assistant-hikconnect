@@ -55,6 +55,8 @@ class Lock(CoordinatorEntity, LockEntity):
     - unlocked = door latch free.
     """
 
+    _attr_has_entity_name = True
+
     def __init__(
         self,
         api: HikConnect,
@@ -70,6 +72,8 @@ class Lock(CoordinatorEntity, LockEntity):
         self._camera_info = camera_info
         self._lock_index = lock_index
         self._is_locked = True
+        self._attr_translation_key = "lock_number" if lock_index else "lock"
+        self._attr_translation_placeholders = {"number": str(lock_index + 1)}
 
     def lock(self, **kwargs):
         _LOGGER.warning("Locking not implemented")
@@ -97,7 +101,11 @@ class Lock(CoordinatorEntity, LockEntity):
             # command while still assuming everything is fine below - don't report a
             # successful unlock, and don't start the fake "door latch" countdown, unless
             # the API call actually confirmed the command was accepted by the device.
-            raise HomeAssistantError(f"Failed to unlock {self.name}: {redact_error(exc)}") from exc
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="unlock_failed",
+                translation_placeholders={"name": self._camera_info["name"], "error": redact_error(exc)},
+            ) from exc
 
         async def _lock_later(_now):
             await self.async_lock()
@@ -113,13 +121,6 @@ class Lock(CoordinatorEntity, LockEntity):
             "Calling lock.open service for hikconnect is DEPRECATED and will be removed in next version."
         )
         return await self.async_unlock()
-
-    @property
-    def name(self):
-        name = f"{self._camera_info['name']} lock"  # TODO translate?
-        if self._lock_index:
-            name += f" {self._lock_index + 1}"
-        return name
 
     @property
     def unique_id(self):

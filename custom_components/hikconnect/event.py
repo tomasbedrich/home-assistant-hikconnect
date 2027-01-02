@@ -56,11 +56,12 @@ async def async_setup_entry(
 
 
 class _DeviceEvent(EventEntity):
+    _attr_has_entity_name = True
     _suffix = ""
 
     def __init__(self, device_info: dict):
         self._serial = device_info["serial"]
-        self._attr_name = f"{device_info['name']} {self._suffix}"
+        self._attr_translation_key = self._suffix
         self._attr_unique_id = "-".join((DOMAIN, device_info["id"], self._suffix))
         self._attr_device_info = {"identifiers": {(DOMAIN, device_info["id"])}}
 

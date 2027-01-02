@@ -71,7 +71,12 @@ class IndoorStationCoordinator(DataUpdateCoordinator):
         except API_ERRORS as exc:
             _LOGGER.debug("Control of %s failed", self.name, exc_info=True)
             raise HomeAssistantError(
-                f"Failed to control {self.feature} of {self.device_info['name']}: {exc or type(exc).__name__}"
+                translation_domain=DOMAIN,
+                translation_key=f"{self.feature}_failed",
+                translation_placeholders={
+                    "name": self.device_info["name"],
+                    "error": str(exc) or type(exc).__name__,
+                },
             ) from exc
         finally:
             await self.async_refresh()

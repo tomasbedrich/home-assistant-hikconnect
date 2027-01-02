@@ -188,15 +188,18 @@ class RelayButton(ButtonEntity):
 
     _attr_has_entity_name = True
     _attr_icon = "mdi:electric-switch"
+    _attr_translation_key = "relay"
 
     def __init__(self, coordinator: RelayCoordinator, relay_id: int) -> None:
         super().__init__()
         self._coordinator = coordinator
         self._relay_id = relay_id
+        self._attr_translation_placeholders = {"number": str(relay_id + 1)}
         device_id = coordinator.device_info["id"]
         self._attr_unique_id = f"{DOMAIN}-{device_id}-relay-{relay_id}"
         self._attr_device_info = {"identifiers": {(DOMAIN, device_id)}}
-        self._attr_name = coordinator.data[relay_id]["name"] or f"Relay {relay_id + 1}"
+        if name := coordinator.data[relay_id]["name"]:
+            self._attr_name = name
 
     async def async_press(self) -> None:
         await self._coordinator.execute((self._coordinator.api.set_relay, self._relay_id, True))

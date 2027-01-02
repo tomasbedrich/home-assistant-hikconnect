@@ -46,6 +46,14 @@ def _is_real_channel(device_info: dict, camera_info: dict) -> bool:
     return True
 
 
+def _action_failed(action: str, exc: Exception) -> HomeAssistantError:
+    return HomeAssistantError(
+        translation_domain=DOMAIN,
+        translation_key="action_failed",
+        translation_placeholders={"action": f"{DOMAIN}.{action}", "error": str(exc)},
+    )
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     api = HikConnect()
     api.BASE_URL = entry.data["base_url"]
@@ -235,7 +243,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
             )
             await coordinator.async_request_refresh()
         except Exception as exc:
-            raise HomeAssistantError(f"create_area FAILED: {exc}") from exc
+            raise _action_failed("create_area", exc) from exc
 
     async def handle_delete_area(call: ServiceCall) -> None:
         """Service: hikconnect.delete_area — delete an existing NVR area/group."""
@@ -246,7 +254,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
             _LOGGER.info("delete_area succeeded: groupId=%s", group_id)
             await coordinator.async_request_refresh()
         except Exception as exc:
-            raise HomeAssistantError(f"delete_area FAILED: {exc}") from exc
+            raise _action_failed("delete_area", exc) from exc
 
     async def handle_update_area(call: ServiceCall) -> None:
         """
@@ -267,7 +275,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
             )
             await coordinator.async_request_refresh()
         except Exception as exc:
-            raise HomeAssistantError(f"update_area FAILED: {exc}") from exc
+            raise _action_failed("update_area", exc) from exc
 
     async def handle_list_areas(call: ServiceCall) -> dict:
         """Service: hikconnect.list_areas — return a list of areas."""
@@ -276,7 +284,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
             areas = [area async for area in api.get_areas(device_serial)]
             return {"areas": areas}
         except Exception as exc:
-            raise HomeAssistantError(f"list_areas FAILED: {exc}") from exc
+            raise _action_failed("list_areas", exc) from exc
 
     async def handle_list_cameras(call: ServiceCall) -> dict:
         """Service: hikconnect.list_cameras — return a list of cameras."""
@@ -285,7 +293,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
             cameras = [camera async for camera in api.get_cameras(device_serial)]
             return {"cameras": cameras}
         except Exception as exc:
-            raise HomeAssistantError(f"list_cameras FAILED: {exc}") from exc
+            raise _action_failed("list_cameras", exc) from exc
 
     async def handle_get_area_details(call: ServiceCall) -> dict:
         """Service: hikconnect.get_area_details — return area members."""
@@ -295,7 +303,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
             members = await api.get_area(device_serial, group_id)
             return {"members": members}
         except Exception as exc:
-            raise HomeAssistantError(f"get_area_details FAILED: {exc}") from exc
+            raise _action_failed("get_area_details", exc) from exc
 
     hass.services.async_register(
         DOMAIN,
