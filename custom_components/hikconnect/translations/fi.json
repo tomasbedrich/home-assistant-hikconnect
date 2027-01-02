@@ -5,19 +5,69 @@
         "title": "Hik-Connect tunnukset",
         "data": {
           "username": "Käyttäjänimi",
-          "password": "Salasana"
+          "password": "Salasana",
+          "base_url": "Hik-Connectin API-osoite"
+        }
+      },
+      "captcha": {
+        "title": "CAPTCHA",
+        "description": "{captcha}",
+        "data": {
+          "captcha": "CAPTCHA-koodi"
         }
       }
     },
     "error": {
       "login_failed": "Todennusvirhe. Väärä käyttäjänimi/salasana yhdistelmä tai CAPTCHA varmennus käytössä. Yritä kirjautumista virallisella Hik-Connect applikaatiolla.",
-      "unknown": "Tuntematon virhe."
+      "unknown": "Tuntematon virhe.",
+      "invalid_base_url": "Osoitteen on oltava muodossa: http(s)://example.com",
+      "captcha_required": "Anna kuvassa näkyvä koodi.",
+      "captcha_failed": "Väärä CAPTCHA-koodi, yritä uudella kuvalla."
     },
     "abort": {
       "already_configured": "Tämä käyttäjätunnus on jo määritelty."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Hik-Connectin asetukset",
+        "data": {
+          "scan_interval_minutes": "Päivitysväli (minuuttia)",
+          "indoor_station_scan_interval_seconds": "Sisäyksikön päivitysväli (sekuntia)",
+          "verification_code": "Laitteen vahvistuskoodi",
+          "use_push": "Käytä push-viestejä"
+        },
+        "description": "Kuinka usein laitteiden, kameroiden ja alueiden tila haetaan Hik-Connectin pilvestä (5–60 minuuttia).",
+        "data_description": {
+          "indoor_station_scan_interval_seconds": "Kuinka usein sisäyksiköiden hälytys, tilanne ja releet haetaan (10–3600 sekuntia). Sisäyksiköllä tehdyt muutokset näkyvät Home Assistantissa vasta tämän ajan kuluttua.",
+          "verification_code": "Tarvitaan vain laitteille, joissa kuvan ja videon salaus on käytössä. Koodi on painettu laitteen tarraan (yleensä 6 isoa kirjainta).",
+          "use_push": "Soitot ja hälytykset saadaan pilvestä heti sen sijaan, että puhelun tila haettaisiin 3 sekunnin välein. Poista käytöstä, jos soittoja jää saapumatta."
+        }
+      },
+      "devices": {
+        "title": "Laitekohtainen vahvistuskoodi",
+        "description": "Jätä tyhjäksi, jos haluat käyttää edellisen vaiheen vahvistuskoodia. Kentät on nimetty laitteen sarjanumeron mukaan:\n{devices}"
+      }
+    }
+  },
   "entity": {
+    "alarm_control_panel": {
+      "alarm": {
+        "name": "Hälytys"
+      }
+    },
+    "binary_sensor": {
+      "online": {
+        "name": "Yhteys"
+      },
+      "push": {
+        "name": "Push"
+      },
+      "update_available": {
+        "name": "Päivitys saatavilla"
+      }
+    },
     "button": {
       "answer_call": {
         "name": "Vastaa puheluun"
@@ -27,12 +77,189 @@
       },
       "hangup_call": {
         "name": "Lopeta puhelu"
+      },
+      "relay": {
+        "name": "Rele {number}"
+      }
+    },
+    "event": {
+      "alarm": {
+        "name": "Hälytys",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "armed": "Viritetty",
+              "call": "Puhelu",
+              "call_answered": "Puheluun vastattu",
+              "call_not_answered": "Puheluun ei vastattu",
+              "disarmed": "Viritys pois",
+              "door_contact": "Ovikosketin",
+              "door_open": "Ovi auki",
+              "door_open_abnormal": "Ovi avattu poikkeavasti",
+              "doorbell": "Ovikello",
+              "face": "Kasvot",
+              "gas": "Kaasu",
+              "intrusion": "Tunkeutuminen",
+              "line_crossing": "Linjan ylitys",
+              "lock_close": "Lukko suljettu",
+              "lock_open": "Lukko avattu",
+              "motion": "Liike",
+              "offline": "Ei yhteyttä",
+              "other": "Muu",
+              "panic": "Paniikkipainike",
+              "pir": "PIR",
+              "region_entrance": "Alueelle saapuminen",
+              "smoke": "Savu",
+              "stay_armed": "Viritetty (kotona)",
+              "tamper": "Peukalointi",
+              "water": "Vesi",
+              "zone_alarm": "Vyöhykkeen hälytys"
+            }
+          }
+        }
+      },
+      "ring": {
+        "name": "Soitto"
+      }
+    },
+    "lock": {
+      "lock": {
+        "name": "Lukko"
+      },
+      "lock_number": {
+        "name": "Lukko {number}"
+      }
+    },
+    "select": {
+      "scene": {
+        "name": "Tilanne"
+      }
+    },
+    "sensor": {
+      "call_status": {
+        "name": "Puhelun tila"
+      },
+      "local_ip": {
+        "name": "Paikallinen IP"
+      },
+      "wan_ip": {
+        "name": "Julkinen IP"
+      },
+      "wifi_signal": {
+        "name": "Wi-Fi-signaali"
+      }
+    },
+    "switch": {
+      "relay": {
+        "name": "Rele {number}"
       }
     }
   },
   "exceptions": {
+    "action_failed": {
+      "message": "Toiminto {action} epäonnistui: {error}"
+    },
+    "alarm_failed": {
+      "message": "Laitteen {name} hälytyksen ohjaus epäonnistui: {error}"
+    },
     "call_failed": {
       "message": "Puhelutoiminto epäonnistui: {error}"
+    },
+    "relays_failed": {
+      "message": "Laitteen {name} releiden ohjaus epäonnistui: {error}"
+    },
+    "unlock_failed": {
+      "message": "Kohteen {name} lukituksen avaaminen epäonnistui: {error}"
+    }
+  },
+  "services": {
+    "create_area": {
+      "name": "Luo alue",
+      "description": "Luo uuden alueen (ryhmän) NVR:ään.",
+      "fields": {
+        "device_serial": {
+          "name": "Laitteen sarjanumero",
+          "description": "NVR:n tai laitteen sarjanumero."
+        },
+        "group_name": {
+          "name": "Alueen nimi",
+          "description": "Uuden alueen nimi."
+        },
+        "resource_ids": {
+          "name": "Kameroiden tunnisteet",
+          "description": "Luettelo alueeseen lisättävien kameroiden tunnisteista."
+        }
+      }
+    },
+    "delete_area": {
+      "name": "Poista alue",
+      "description": "Poistaa NVR:n olemassa olevan alueen (ryhmän).",
+      "fields": {
+        "device_serial": {
+          "name": "Laitteen sarjanumero",
+          "description": "NVR:n tai laitteen sarjanumero."
+        },
+        "group_id": {
+          "name": "Alueen tunniste",
+          "description": "Alueen numeerinen tunniste."
+        }
+      }
+    },
+    "update_area": {
+      "name": "Muokkaa aluetta",
+      "description": "Muuttaa NVR:n olemassa olevan alueen kameroita. Alue poistetaan ja luodaan uudelleen uusilla kameroilla, joten se saa uuden tunnisteen.",
+      "fields": {
+        "device_serial": {
+          "name": "Laitteen sarjanumero",
+          "description": "NVR:n tai laitteen sarjanumero."
+        },
+        "group_id": {
+          "name": "Alueen tunniste",
+          "description": "Alueen numeerinen tunniste."
+        },
+        "group_name": {
+          "name": "Alueen nimi",
+          "description": "Alueen nimi (nykyinen tai uusi)."
+        },
+        "resource_ids": {
+          "name": "Kameroiden tunnisteet",
+          "description": "Täydellinen luettelo alueeseen kuuluvien kameroiden tunnisteista."
+        }
+      }
+    },
+    "list_areas": {
+      "name": "Listaa alueet",
+      "description": "Palauttaa luettelon laitteen kaikista alueista.",
+      "fields": {
+        "device_serial": {
+          "name": "Laitteen sarjanumero",
+          "description": "NVR:n tai laitteen sarjanumero."
+        }
+      }
+    },
+    "get_area_details": {
+      "name": "Hae alueen tiedot",
+      "description": "Palauttaa alueeseen kuuluvat kamerat.",
+      "fields": {
+        "device_serial": {
+          "name": "Laitteen sarjanumero",
+          "description": "NVR:n tai laitteen sarjanumero."
+        },
+        "group_id": {
+          "name": "Alueen tunniste",
+          "description": "Alueen numeerinen tunniste."
+        }
+      }
+    },
+    "list_cameras": {
+      "name": "Listaa kamerat",
+      "description": "Palauttaa luettelon laitteen kaikista kameroista.",
+      "fields": {
+        "device_serial": {
+          "name": "Laitteen sarjanumero",
+          "description": "NVR:n tai laitteen sarjanumero."
+        }
+      }
     }
   }
 }

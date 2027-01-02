@@ -5,19 +5,69 @@
         "title": "Credenciales de Acceso de Hik-Connect",
         "data": {
           "username": "Nombre de Usuario",
-          "password": "Contraseña"
+          "password": "Contraseña",
+          "base_url": "URL de la API de Hik-Connect"
+        }
+      },
+      "captcha": {
+        "title": "CAPTCHA",
+        "description": "{captcha}",
+        "data": {
+          "captcha": "Código CAPTCHA"
         }
       }
     },
     "error": {
       "login_failed": "Fallo de Autenticación. Posible combinación incorrecta de Nombre de Usuario/Contraseña o CAPTCHA. Intente ingresar usando la aplicación oficial de Hik-Connect.",
-      "unknown": "Error desconocido."
+      "unknown": "Error desconocido.",
+      "invalid_base_url": "La URL debe tener el formato: http(s)://example.com",
+      "captcha_required": "Introduzca el código de la imagen.",
+      "captcha_failed": "Código CAPTCHA incorrecto, pruebe con la nueva imagen."
     },
     "abort": {
       "already_configured": "Ya se ha configurado para este nombre de usuario."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opciones de Hik-Connect",
+        "data": {
+          "scan_interval_minutes": "Intervalo de actualización (minutos)",
+          "indoor_station_scan_interval_seconds": "Intervalo de actualización del monitor interior (segundos)",
+          "verification_code": "Código de verificación del dispositivo",
+          "use_push": "Usar mensajes push"
+        },
+        "description": "Con qué frecuencia se consulta en la nube de Hik-Connect el estado de los dispositivos, las cámaras y las áreas (5–60 minutos).",
+        "data_description": {
+          "indoor_station_scan_interval_seconds": "Con qué frecuencia se consultan la alarma, la escena y los relés de los monitores interiores (10–3600 segundos). Los cambios hechos en el propio monitor interior aparecen en Home Assistant después de este tiempo.",
+          "verification_code": "Solo es necesario para dispositivos con el cifrado de imagen y vídeo activado. Está impreso en la etiqueta del dispositivo (normalmente 6 letras mayúsculas).",
+          "use_push": "Recibe las llamadas y alarmas al instante desde la nube en lugar de consultar el estado de la llamada cada 3 segundos. Desactívelo si se pierden llamadas."
+        }
+      },
+      "devices": {
+        "title": "Código de verificación por dispositivo",
+        "description": "Deje el campo vacío para usar el código de verificación del paso anterior. Los campos llevan el número de serie del dispositivo:\n{devices}"
+      }
+    }
+  },
   "entity": {
+    "alarm_control_panel": {
+      "alarm": {
+        "name": "Alarma"
+      }
+    },
+    "binary_sensor": {
+      "online": {
+        "name": "En línea"
+      },
+      "push": {
+        "name": "Push"
+      },
+      "update_available": {
+        "name": "Actualización disponible"
+      }
+    },
     "button": {
       "answer_call": {
         "name": "Contestar llamada"
@@ -27,12 +77,189 @@
       },
       "hangup_call": {
         "name": "Colgar"
+      },
+      "relay": {
+        "name": "Relé {number}"
+      }
+    },
+    "event": {
+      "alarm": {
+        "name": "Alarma",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "armed": "Armada",
+              "call": "Llamada",
+              "call_answered": "Llamada contestada",
+              "call_not_answered": "Llamada no contestada",
+              "disarmed": "Desarmada",
+              "door_contact": "Contacto de puerta",
+              "door_open": "Puerta abierta",
+              "door_open_abnormal": "Apertura anómala de la puerta",
+              "doorbell": "Timbre de la puerta",
+              "face": "Rostro",
+              "gas": "Gas",
+              "intrusion": "Intrusión",
+              "line_crossing": "Cruce de línea",
+              "lock_close": "Cerradura cerrada",
+              "lock_open": "Cerradura abierta",
+              "motion": "Movimiento",
+              "offline": "Sin conexión",
+              "other": "Otro",
+              "panic": "Botón de pánico",
+              "pir": "PIR",
+              "region_entrance": "Entrada en la región",
+              "smoke": "Humo",
+              "stay_armed": "Armada (en casa)",
+              "tamper": "Manipulación",
+              "water": "Agua",
+              "zone_alarm": "Alarma de zona"
+            }
+          }
+        }
+      },
+      "ring": {
+        "name": "Timbre"
+      }
+    },
+    "lock": {
+      "lock": {
+        "name": "Cerradura"
+      },
+      "lock_number": {
+        "name": "Cerradura {number}"
+      }
+    },
+    "select": {
+      "scene": {
+        "name": "Escena"
+      }
+    },
+    "sensor": {
+      "call_status": {
+        "name": "Estado de la llamada"
+      },
+      "local_ip": {
+        "name": "IP local"
+      },
+      "wan_ip": {
+        "name": "IP pública"
+      },
+      "wifi_signal": {
+        "name": "Señal Wi-Fi"
+      }
+    },
+    "switch": {
+      "relay": {
+        "name": "Relé {number}"
       }
     }
   },
   "exceptions": {
+    "action_failed": {
+      "message": "La acción {action} falló: {error}"
+    },
+    "alarm_failed": {
+      "message": "No se pudo controlar la alarma de {name}: {error}"
+    },
     "call_failed": {
       "message": "La operación de llamada falló: {error}"
+    },
+    "relays_failed": {
+      "message": "No se pudieron controlar los relés de {name}: {error}"
+    },
+    "unlock_failed": {
+      "message": "No se pudo desbloquear {name}: {error}"
+    }
+  },
+  "services": {
+    "create_area": {
+      "name": "Crear área",
+      "description": "Crea una nueva área (grupo) en el NVR.",
+      "fields": {
+        "device_serial": {
+          "name": "Número de serie del dispositivo",
+          "description": "Número de serie del NVR o dispositivo."
+        },
+        "group_name": {
+          "name": "Nombre del área",
+          "description": "Nombre de la nueva área."
+        },
+        "resource_ids": {
+          "name": "ID de las cámaras",
+          "description": "Lista de ID de las cámaras que se incluirán en el área."
+        }
+      }
+    },
+    "delete_area": {
+      "name": "Eliminar área",
+      "description": "Elimina un área (grupo) existente del NVR.",
+      "fields": {
+        "device_serial": {
+          "name": "Número de serie del dispositivo",
+          "description": "Número de serie del NVR o dispositivo."
+        },
+        "group_id": {
+          "name": "ID del área",
+          "description": "ID numérico del área."
+        }
+      }
+    },
+    "update_area": {
+      "name": "Modificar área",
+      "description": "Modifica las cámaras de un área existente del NVR. El área se elimina y se vuelve a crear con las nuevas cámaras, por lo que recibe un nuevo ID.",
+      "fields": {
+        "device_serial": {
+          "name": "Número de serie del dispositivo",
+          "description": "Número de serie del NVR o dispositivo."
+        },
+        "group_id": {
+          "name": "ID del área",
+          "description": "ID numérico del área."
+        },
+        "group_name": {
+          "name": "Nombre del área",
+          "description": "Nombre del área (el actual o uno nuevo)."
+        },
+        "resource_ids": {
+          "name": "ID de las cámaras",
+          "description": "Lista completa de ID de las cámaras que se incluirán en el área."
+        }
+      }
+    },
+    "list_areas": {
+      "name": "Listar áreas",
+      "description": "Devuelve la lista de todas las áreas de un dispositivo.",
+      "fields": {
+        "device_serial": {
+          "name": "Número de serie del dispositivo",
+          "description": "Número de serie del NVR o dispositivo."
+        }
+      }
+    },
+    "get_area_details": {
+      "name": "Obtener detalles del área",
+      "description": "Devuelve las cámaras que pertenecen a un área.",
+      "fields": {
+        "device_serial": {
+          "name": "Número de serie del dispositivo",
+          "description": "Número de serie del NVR o dispositivo."
+        },
+        "group_id": {
+          "name": "ID del área",
+          "description": "ID numérico del área."
+        }
+      }
+    },
+    "list_cameras": {
+      "name": "Listar cámaras",
+      "description": "Devuelve la lista de todas las cámaras de un dispositivo.",
+      "fields": {
+        "device_serial": {
+          "name": "Número de serie del dispositivo",
+          "description": "Número de serie del NVR o dispositivo."
+        }
+      }
     }
   }
 }

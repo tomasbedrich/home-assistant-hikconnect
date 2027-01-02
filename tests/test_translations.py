@@ -1,6 +1,8 @@
 import json
+import re
 from pathlib import Path
 
+import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
@@ -20,12 +22,22 @@ def _keys(data, path=()):
     return {key for name, value in data.items() for key in _keys(value, (*path, name))}
 
 
-def test_czech_is_complete():
-    czech = _load("cs")
-    services = czech.pop("services")  # the English texts are in services.yaml
-    assert _keys(czech) == _keys(_load("en"))
+@pytest.mark.parametrize("language", ["cs", "es", "fi", "pl"])
+def test_translation_is_complete(language):
+    translation = _load(language)
+    services = translation.pop("services")  # the English texts are in services.yaml
+    english = _load("en")
+    assert _keys(translation) == _keys(english)
+    for path in _keys(english):
+        assert _placeholders(translation, path) == _placeholders(english, path), path
     yaml = (TRANSLATIONS.parent / "services.yaml").read_text(encoding="utf-8")
     assert set(services) == {line[:-1] for line in yaml.splitlines() if line.endswith(":") and line[0] != " "}
+
+
+def _placeholders(data, path):
+    for key in path:
+        data = data[key]
+    return sorted(re.findall(r"{\w+}", data))
 
 
 def test_alarm_events_are_translated():

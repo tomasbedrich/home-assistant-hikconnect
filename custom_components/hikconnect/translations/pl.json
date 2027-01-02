@@ -5,19 +5,69 @@
         "title": "Hik-Connect poświadczenia",
         "data": {
           "username": "Nazwa użytkownika",
-          "password": "Hasło"
+          "password": "Hasło",
+          "base_url": "Adres URL API Hik-Connect"
+        }
+      },
+      "captcha": {
+        "title": "CAPTCHA",
+        "description": "{captcha}",
+        "data": {
+          "captcha": "Kod CAPTCHA"
         }
       }
     },
     "error": {
       "login_failed": "Błąd autoryzacji. Może być nieprawidłową kombinacją nazwy użytkownika/hasła lub CAPTCHA. Spróbuj zalogować się za pomocą oficjalnej aplikacji Hik-Connect.",
-      "unknown": "Nieznany błąd."
+      "unknown": "Nieznany błąd.",
+      "invalid_base_url": "Adres URL musi mieć postać: http(s)://example.com",
+      "captcha_required": "Wpisz kod z obrazka.",
+      "captcha_failed": "Nieprawidłowy kod CAPTCHA, spróbuj z nowym obrazkiem."
     },
     "abort": {
       "already_configured": "Już skonfigurowano dla tej nazwy użytkownika."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opcje Hik-Connect",
+        "data": {
+          "scan_interval_minutes": "Częstotliwość aktualizacji (minuty)",
+          "indoor_station_scan_interval_seconds": "Częstotliwość aktualizacji stacji wewnętrznej (sekundy)",
+          "verification_code": "Kod weryfikacyjny urządzenia",
+          "use_push": "Używaj wiadomości push"
+        },
+        "description": "Jak często pobierać z chmury Hik-Connect stan urządzeń, kamer i obszarów (5–60 minut).",
+        "data_description": {
+          "indoor_station_scan_interval_seconds": "Jak często pobierać stan alarmu, sceny i przekaźników stacji wewnętrznych (10–3600 sekund). Zmiany wprowadzone na samej stacji wewnętrznej pojawią się w Home Assistant po tym czasie.",
+          "verification_code": "Potrzebny tylko dla urządzeń z włączonym szyfrowaniem obrazu i wideo. Jest wydrukowany na etykiecie urządzenia (zwykle 6 wielkich liter).",
+          "use_push": "Dzwonki i alarmy docierają z chmury natychmiast, bez sprawdzania stanu połączenia co 3 sekundy. Wyłącz, jeśli niektóre dzwonki nie docierają."
+        }
+      },
+      "devices": {
+        "title": "Kod weryfikacyjny dla poszczególnych urządzeń",
+        "description": "Pozostaw puste, aby użyć kodu weryfikacyjnego z poprzedniego kroku. Pola są nazwane numerem seryjnym urządzenia:\n{devices}"
+      }
+    }
+  },
   "entity": {
+    "alarm_control_panel": {
+      "alarm": {
+        "name": "Alarm"
+      }
+    },
+    "binary_sensor": {
+      "online": {
+        "name": "Online"
+      },
+      "push": {
+        "name": "Push"
+      },
+      "update_available": {
+        "name": "Dostępna aktualizacja"
+      }
+    },
     "button": {
       "answer_call": {
         "name": "Odbierz połączenie"
@@ -27,12 +77,189 @@
       },
       "hangup_call": {
         "name": "Rozłącz"
+      },
+      "relay": {
+        "name": "Przekaźnik {number}"
+      }
+    },
+    "event": {
+      "alarm": {
+        "name": "Alarm",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "armed": "Uzbrojono",
+              "call": "Połączenie",
+              "call_answered": "Połączenie odebrane",
+              "call_not_answered": "Połączenie nieodebrane",
+              "disarmed": "Rozbrojono",
+              "door_contact": "Kontaktron drzwi",
+              "door_open": "Drzwi otwarte",
+              "door_open_abnormal": "Nietypowe otwarcie drzwi",
+              "doorbell": "Dzwonek do drzwi",
+              "face": "Twarz",
+              "gas": "Gaz",
+              "intrusion": "Wtargnięcie",
+              "line_crossing": "Przekroczenie linii",
+              "lock_close": "Zamek zamknięty",
+              "lock_open": "Zamek otwarty",
+              "motion": "Ruch",
+              "offline": "Offline",
+              "other": "Inne",
+              "panic": "Przycisk napadowy",
+              "pir": "Czujnik PIR",
+              "region_entrance": "Wejście w obszar",
+              "smoke": "Dym",
+              "stay_armed": "Uzbrojono (w domu)",
+              "tamper": "Sabotaż",
+              "water": "Woda",
+              "zone_alarm": "Alarm strefy"
+            }
+          }
+        }
+      },
+      "ring": {
+        "name": "Dzwonek"
+      }
+    },
+    "lock": {
+      "lock": {
+        "name": "Zamek"
+      },
+      "lock_number": {
+        "name": "Zamek {number}"
+      }
+    },
+    "select": {
+      "scene": {
+        "name": "Scena"
+      }
+    },
+    "sensor": {
+      "call_status": {
+        "name": "Stan połączenia"
+      },
+      "local_ip": {
+        "name": "Lokalny adres IP"
+      },
+      "wan_ip": {
+        "name": "Publiczny adres IP"
+      },
+      "wifi_signal": {
+        "name": "Sygnał Wi-Fi"
+      }
+    },
+    "switch": {
+      "relay": {
+        "name": "Przekaźnik {number}"
       }
     }
   },
   "exceptions": {
+    "action_failed": {
+      "message": "Akcja {action} nie powiodła się: {error}"
+    },
+    "alarm_failed": {
+      "message": "Sterowanie alarmem urządzenia {name} nie powiodło się: {error}"
+    },
     "call_failed": {
       "message": "Operacja na połączeniu nie powiodła się: {error}"
+    },
+    "relays_failed": {
+      "message": "Sterowanie przekaźnikami urządzenia {name} nie powiodło się: {error}"
+    },
+    "unlock_failed": {
+      "message": "Nie udało się odblokować {name}: {error}"
+    }
+  },
+  "services": {
+    "create_area": {
+      "name": "Utwórz obszar",
+      "description": "Tworzy nowy obszar (grupę) w NVR.",
+      "fields": {
+        "device_serial": {
+          "name": "Numer seryjny urządzenia",
+          "description": "Numer seryjny NVR lub urządzenia."
+        },
+        "group_name": {
+          "name": "Nazwa obszaru",
+          "description": "Nazwa nowego obszaru."
+        },
+        "resource_ids": {
+          "name": "ID kamer",
+          "description": "Lista ID kamer, które mają należeć do obszaru."
+        }
+      }
+    },
+    "delete_area": {
+      "name": "Usuń obszar",
+      "description": "Usuwa istniejący obszar (grupę) z NVR.",
+      "fields": {
+        "device_serial": {
+          "name": "Numer seryjny urządzenia",
+          "description": "Numer seryjny NVR lub urządzenia."
+        },
+        "group_id": {
+          "name": "ID obszaru",
+          "description": "Numeryczne ID obszaru."
+        }
+      }
+    },
+    "update_area": {
+      "name": "Zmień obszar",
+      "description": "Zmienia kamery istniejącego obszaru w NVR. Obszar jest usuwany i tworzony ponownie z nowymi kamerami, więc otrzymuje nowe ID.",
+      "fields": {
+        "device_serial": {
+          "name": "Numer seryjny urządzenia",
+          "description": "Numer seryjny NVR lub urządzenia."
+        },
+        "group_id": {
+          "name": "ID obszaru",
+          "description": "Numeryczne ID obszaru."
+        },
+        "group_name": {
+          "name": "Nazwa obszaru",
+          "description": "Nazwa obszaru (dotychczasowa lub nowa)."
+        },
+        "resource_ids": {
+          "name": "ID kamer",
+          "description": "Pełna lista ID kamer, które mają należeć do obszaru."
+        }
+      }
+    },
+    "list_areas": {
+      "name": "Wyświetl obszary",
+      "description": "Zwraca listę wszystkich obszarów urządzenia.",
+      "fields": {
+        "device_serial": {
+          "name": "Numer seryjny urządzenia",
+          "description": "Numer seryjny NVR lub urządzenia."
+        }
+      }
+    },
+    "get_area_details": {
+      "name": "Pobierz szczegóły obszaru",
+      "description": "Zwraca kamery należące do obszaru.",
+      "fields": {
+        "device_serial": {
+          "name": "Numer seryjny urządzenia",
+          "description": "Numer seryjny NVR lub urządzenia."
+        },
+        "group_id": {
+          "name": "ID obszaru",
+          "description": "Numeryczne ID obszaru."
+        }
+      }
+    },
+    "list_cameras": {
+      "name": "Wyświetl kamery",
+      "description": "Zwraca listę wszystkich kamer urządzenia.",
+      "fields": {
+        "device_serial": {
+          "name": "Numer seryjny urządzenia",
+          "description": "Numer seryjny NVR lub urządzenia."
+        }
+      }
     }
   }
 }
